@@ -1,89 +1,217 @@
-import React, { useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Animated,
+  Dimensions,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
+  Text,
+  TouchableOpacity,
   View,
-  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors as theme, radius, shadow } from '@shared';
+import { Feather } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, radius } from '@shared/constants';
 
-const colors = {
-  ...theme,
-  bg: theme.background,
-  card: theme.surface,
-  muted: theme.textMuted,
-  primarySoft: theme.primarySoft,
-  primaryTint: theme.primaryTint,
-  track: theme.track,
-  danger: theme.danger,
-  dangerTint: theme.dangerTint,
-  success: theme.success,
+export type DrawerItem = {
+  key: string;
+  label: string;
+  icon: keyof typeof Feather.glyphMap;
 };
 
-export interface SideDrawerProps {
+export type DrawerSection = {
+  title?: string;
+  items: DrawerItem[];
+};
+
+export type SideDrawerProps = {
   visible: boolean;
   onClose: () => void;
-  children?: ReactNode;
+  sections?: DrawerSection[];
+  activeKey?: string;
+  onSelectItem?: (key: string) => void;
   footer?: ReactNode;
-}
+};
 
-export function SideDrawer({ visible, onClose, children, footer }: SideDrawerProps) {
-  const { width } = useWindowDimensions();
-  const w = Math.min(width * 0.78, 320);
-  const x = useRef(new Animated.Value(-w)).current;
-  const [mounted, setMounted] = useState(visible);
+const PANEL_W = Math.min(300, Dimensions.get('window').width * 0.8);
 
-  useEffect(() => {
-    if (visible) setMounted(true);
-    Animated.timing(x, {
-      toValue: visible ? 0 : -w,
-      duration: 220,
-      useNativeDriver: true,
-    }).start(() => {
-      if (!visible) setMounted(false);
-    });
-  }, [visible, w, x]);
-
+export function SideDrawer({ visible, ...panelProps }: SideDrawerProps) {
   return (
-    <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose}>
-      <View style={styles.root}>
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFill,
-            styles.backdrop,
-            { opacity: x.interpolate({ inputRange: [-w, 0], outputRange: [0, 1] }) },
-          ]}
-        >
-          <Pressable style={{ flex: 1 }} onPress={onClose} />
-        </Animated.View>
-
-        <Animated.View style={[styles.drawer, { width: w, transform: [{ translateX: x }] }]}>
-          <SafeAreaView style={{ flex: 1 }}>
-            <View style={styles.body}>{children}</View>
-            {footer && <View style={styles.footer}>{footer}</View>}
-          </SafeAreaView>
-        </Animated.View>
-      </View>
+    <Modal
+      transparent
+      visible={visible}
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={panelProps.onClose}
+    >
+      {/* O Modal só monta o painel quando está aberto, então a animação
+          de entrada começa do zero a cada abertura. */}
+      <DrawerPanel {...panelProps} />
     </Modal>
   );
 }
 
+function DrawerPanel({
+  onClose,
+  sections = [],
+  activeKey,
+  onSelectItem,
+  footer,
+}: Omit<SideDrawerProps, 'visible'>) {
+  const insets = useSafeAreaInsets();
+  const [progress] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+  }, [progress]);
+
+  const closeWith = useCallback(
+    (after: () => void) => {
+      Animated.timing(progress, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) after();
+      });
+    },
+    [progress],
+  );
+
+  const translateX = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-PANEL_W, 0],
+  });
+
+  return (
+    <View style={styles.root}>
+      <Animated.View style={[styles.backdrop, { opacity: progress }]}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => closeWith(onClose)}
+          accessibilityLabel="Fechar menu"
+        />
+      </Animated.View>
+
+      <Animated.View
+        style={[
+          styles.panel,
+          {
+            width: PANEL_W,
+            paddingTop: insets.top + 16,
+            paddingBottom: insets.bottom + 16,
+            transform: [{ translateX }],
+          },
+        ]}
+      >
+        <ScrollView style={styles.flex} showsVerticalScrollIndicator={false}>
+          {sections.map((section, index) => (
+            <View
+              key={section.title ?? `section-${index}`}
+              style={[styles.section, index > 0 && styles.sectionDivider]}
+            >
+              {section.title ? (
+                <Text style={styles.sectionTitle}>
+                  {section.title.toUpperCase()}
+                </Text>
+              ) : null}
+
+              {section.items.map((item) => {
+                const active = item.key === activeKey;
+                return (
+                  <TouchableOpacity
+                    key={item.key}
+                    style={[styles.item, active && styles.itemActive]}
+                    onPress={() =>
+                      closeWith(() => {
+                        onClose();
+                        onSelectItem?.(item.key);
+                      })
+                    }
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                  >
+                    <Feather
+                      name={item.icon}
+                      size={18}
+                      color={active ? colors.primary : colors.textMuted}
+                    />
+                    <Text
+                      style={[
+                        styles.itemLabel,
+                        active && styles.itemLabelActive,
+                      ]}
+                    >
+                      {item.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ))}
+        </ScrollView>
+
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
+      </Animated.View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   root: { flex: 1 },
-  backdrop: { backgroundColor: theme.primary },
-  drawer: {
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(15, 42, 31, 0.45)',
+  },
+  panel: {
     position: 'absolute',
     top: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: theme.primarySoft,
+    paddingHorizontal: 16,
+    backgroundColor: colors.surface,
+    borderTopRightRadius: radius.lg,
+    borderBottomRightRadius: radius.lg,
   },
-  body: { flex: 1, padding: 24 },
+  section: { marginBottom: 8 },
+  sectionDivider: {
+    marginTop: 8,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  sectionTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    color: colors.textMuted,
+    marginBottom: 6,
+    paddingHorizontal: 12,
+  },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
+  },
+  itemActive: { backgroundColor: colors.primaryTint },
+  itemLabel: { fontSize: 15, fontWeight: '600', color: colors.text },
+  itemLabelActive: { fontWeight: '700', color: colors.primary },
   footer: {
-    padding: 24,
+    paddingTop: 14,
+    paddingHorizontal: 12,
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },

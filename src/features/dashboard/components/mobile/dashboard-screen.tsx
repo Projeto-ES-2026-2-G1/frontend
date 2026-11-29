@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -14,22 +14,43 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import { Logo, LogoText, SideDrawer } from '@shared/components';
+import {
+  Logo,
+  LogoText,
+  SegmentedControl,
+  SideDrawer,
+  type DrawerSection,
+} from '@shared/components';
 import { colors as theme, radius, shadow } from '@shared';
+import { formatCurrency, formatMonthYear } from '@shared/utils/formatters';
 import { logOut } from '@/features/auth';
-import { router }  from 'expo-router';
+import { router } from 'expo-router';
+import {
+  useCashFlow,
+  useCompanies,
+  useOverview,
+} from '../../hooks/use-dashboard-data';
+import {
+  createEmptyCashFlow,
+  createEmptyOverview,
+} from '../../service/dashboard.service';
+import type {
+  CashFlowPeriod,
+  CategoryShare,
+  Company,
+  DashboardFilter,
+  DashboardOverview,
+  MonthlyCashFlow,
+  OverviewEntry,
+} from '../../types/overview';
+import { OverviewFilter } from './overview-filter';
+import { QuickActionsMenu, type QuickAction } from './quick-actions-menu';
 
 const colors = {
   ...theme,
   bg: theme.background,
   card: theme.surface,
   muted: theme.textMuted,
-  primarySoft: theme.primarySoft,
-  primaryTint: theme.primaryTint,
-  track: theme.track,
-  danger: theme.danger,
-  dangerTint: theme.dangerTint,
-  success: theme.success,
 };
 
 type Kpi = {
@@ -40,193 +61,110 @@ type Kpi = {
   highlight?: boolean;
   color?: boolean;
 };
-type Shortcut = {
-  id: string;
-  label: string;
-  icon: keyof typeof Feather.glyphMap;
-};
-type Entry = {
-  id: string;
-  title: string;
-  category: string;
-  date: string;
-  amount: number;
-};
-type Category = { name: string; pct: number; strong?: boolean };
-type Due = {
-  id: string;
-  title: string;
-  date: string;
-  amount: number;
-  type: 'pagar' | 'receber';
-};
 
-const KPIS: Kpi[] = [
+const NO_COMPANIES: Company[] = [];
+
+const DRAWER_SECTIONS: DrawerSection[] = [
+  { items: [{ key: 'inicio', label: 'Início', icon: 'home' }] },
   {
-    id: '1',
-    label: 'Saldo atual',
-    value: 'R$ 18.450,00',
-    caption: 'Todas as contas',
-    highlight: true,
-  },
-  {
-    id: '2',
-    label: 'Receitas',
-    value: 'R$ 24.870,00',
-    caption: '+12% vs. mês anterior',
-  },
-  {
-    id: '3',
-    label: 'Despesas',
-    value: 'R$ 6.420,00',
-    caption: '-4% vs. mês anterior',
-  },
-  {
-    id: '4',
-    label: 'A receber',
-    value: 'R$ 3.200,00',
-    caption: '1 cobrança pendente',
-    color: true,
+    title: 'Gerenciamento',
+    items: [
+      { key: 'empresas', label: 'Empresas', icon: 'briefcase' },
+      { key: 'contas', label: 'Contas', icon: 'credit-card' },
+      { key: 'categorias', label: 'Categorias', icon: 'tag' },
+    ],
   },
 ];
 
-const CASHFLOW = [
-  { m: 'Mai', r: 75, d: 48 },
-  { m: 'Jun', r: 85, d: 56 },
-  { m: 'Jul', r: 80, d: 52 },
-  { m: 'Ago', r: 95, d: 62 },
-  { m: 'Set', r: 90, d: 58 },
-  { m: 'Out', r: 100, d: 66 },
+const PERIOD_OPTIONS: { key: CashFlowPeriod; label: string }[] = [
+  { key: 3, label: '3 meses' },
+  { key: 6, label: '6 meses' },
+  { key: 12, label: '12 meses' },
 ];
-
-const SHORTCUTS: Shortcut[] = [
-  { id: '1', label: 'Nova receita', icon: 'plus' },
-  { id: '2', label: 'Nova despesa', icon: 'minus' },
-  { id: '3', label: 'Emitir cobrança', icon: 'file-text' },
-  { id: '4', label: 'Gerar relatório', icon: 'bar-chart-2' },
-  { id: '5', label: 'Emitir DAS', icon: 'calendar' },
-];
-
-const ENTRIES: Entry[] = [
-  {
-    id: '1',
-    title: 'Venda – Padaria Sol',
-    category: 'Vendas',
-    date: '12/10',
-    amount: 3200,
-  },
-  {
-    id: '2',
-    title: 'Compra de insumos',
-    category: 'Fornecedores',
-    date: '11/10',
-    amount: -2340,
-  },
-  {
-    id: '3',
-    title: 'Serviço de entrega',
-    category: 'Serviços',
-    date: '10/10',
-    amount: 850,
-  },
-  {
-    id: '4',
-    title: 'Conta de energia',
-    category: 'Contas fixas',
-    date: '09/10',
-    amount: -412.5,
-  },
-  {
-    id: '5',
-    title: 'Venda – Balcão',
-    category: 'Vendas',
-    date: '08/10',
-    amount: 1275,
-  },
-  {
-    id: '6',
-    title: 'Internet',
-    category: 'Contas fixas',
-    date: '07/10',
-    amount: -129.9,
-  },
-  {
-    id: '7',
-    title: 'Venda – Mercado Bom',
-    category: 'Vendas',
-    date: '05/10',
-    amount: 980,
-  },
-];
-
-const CATEGORIES: Category[] = [
-  { name: 'Fornecedores', pct: 42, strong: true },
-  { name: 'Aluguel', pct: 19, strong: true },
-  { name: 'Contas fixas', pct: 14 },
-  { name: 'Marketing', pct: 11 },
-  { name: 'Outros', pct: 14 },
-  { name: 'Transporte', pct: 6 },
-];
-
-const DUES: Due[] = [
-  {
-    id: '1',
-    title: 'Aluguel do ponto',
-    date: '15/10',
-    amount: 1800,
-    type: 'pagar',
-  },
-  {
-    id: '2',
-    title: 'Fornecedor Alfa',
-    date: '17/10',
-    amount: 2340,
-    type: 'pagar',
-  },
-  {
-    id: '3',
-    title: 'Padaria Sol',
-    date: '18/10',
-    amount: 3200,
-    type: 'receber',
-  },
-  {
-    id: '4',
-    title: 'Energia elétrica',
-    date: '20/10',
-    amount: 412.5,
-    type: 'pagar',
-  },
-];
-
-const brl = (v: number) =>
-  'R$ ' +
-  Math.abs(v).toLocaleString('pt-BR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const H_PAD = 24;
 const KPI_W = SCREEN_W * 0.42;
 const KPI_GAP = 12;
 const LIST_MAX_H = 270;
+const CHART_H = 110;
+const COL_W = 60;
+const BAR_W = 16;
 
-function Header({ onLogoPress }: { onLogoPress: () => void }) {
+function variationCaption(pct: number | null): string {
+  if (pct === null) return 'Sem comparação com o mês anterior';
+  const sign = pct > 0 ? '+' : '';
+  return `${sign}${pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% vs. mês anterior`;
+}
+
+function balanceCaption(filter: DashboardFilter, companies: Company[]): string {
+  if (filter.scope === 'personal') return 'Contas pessoais';
+  if (filter.scope === 'companies') return 'Todas as empresas';
+  return (
+    companies.find((c) => c.id === filter.companyId)?.name ??
+    'Nenhuma empresa selecionada'
+  );
+}
+
+function buildKpis(overview: DashboardOverview, caption: string): Kpi[] {
+  const { summary } = overview;
+  return [
+    {
+      id: 'balance',
+      label: 'Saldo atual',
+      value: formatCurrency(summary.balance),
+      caption,
+      highlight: true,
+    },
+    {
+      id: 'income',
+      label: 'Receitas',
+      value: formatCurrency(summary.income),
+      caption: variationCaption(summary.incomeVariationPct),
+    },
+    {
+      id: 'expenses',
+      label: 'Despesas',
+      value: formatCurrency(summary.expenses),
+      caption: variationCaption(summary.expensesVariationPct),
+    },
+  ];
+}
+
+function formatEntryDate(iso: string): string {
+  const [, month, day] = iso.slice(0, 10).split('-');
+  return day && month ? `${day}/${month}` : iso;
+}
+
+/* ------------------------------------------------------------------ */
+/* Peças da tela                                                       */
+/* ------------------------------------------------------------------ */
+function Header({
+  onLogoPress,
+  onAddPress,
+}: {
+  onLogoPress: () => void;
+  onAddPress: () => void;
+}) {
   return (
     <View style={s.headerRow}>
       <TouchableOpacity onPress={onLogoPress} accessibilityLabel="Abrir menu">
         <Logo size={44} />
       </TouchableOpacity>
       <LogoText size={26} style={{ marginLeft: 10 }} />
-      <TouchableOpacity style={s.bell} accessibilityLabel="Notificações">
-        <Feather name="bell" size={20} color={colors.text} />
+      <TouchableOpacity
+        style={s.addButton}
+        onPress={onAddPress}
+        activeOpacity={0.85}
+        accessibilityLabel="Novo lançamento"
+      >
+        <Feather name="plus" size={22} color={colors.card} />
       </TouchableOpacity>
     </View>
   );
 }
 
-function KpiCarousel() {
+function KpiCarousel({ kpis }: { kpis: Kpi[] }) {
   const [index, setIndex] = useState(0);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const i = Math.round(e.nativeEvent.contentOffset.x / (KPI_W + KPI_GAP));
@@ -235,7 +173,7 @@ function KpiCarousel() {
   return (
     <View>
       <FlatList
-        data={KPIS}
+        data={kpis}
         horizontal
         keyExtractor={(k) => k.id}
         showsHorizontalScrollIndicator={false}
@@ -289,7 +227,7 @@ function KpiCarousel() {
         )}
       />
       <View style={s.dots}>
-        {KPIS.map((k, i) => (
+        {kpis.map((k, i) => (
           <View key={k.id} style={[s.dot, i === index && s.dotActive]} />
         ))}
       </View>
@@ -297,8 +235,28 @@ function KpiCarousel() {
   );
 }
 
-function CashFlowChart() {
-  const H = 110;
+function CashFlowChart({
+  data,
+  period,
+  onPeriodChange,
+}: {
+  data: MonthlyCashFlow[];
+  period: CashFlowPeriod;
+  onPeriodChange: (period: CashFlowPeriod) => void;
+}) {
+  const scrollRef = useRef<ScrollView>(null);
+  const [width, setWidth] = useState(0);
+
+  const peak = Math.max(0, ...data.flatMap((c) => [c.income, c.expense]));
+  const hasData = peak > 0;
+  const barHeight = (value: number) =>
+    Math.max(3, hasData ? (value / peak) * CHART_H : 0);
+
+  const colW = Math.max(
+    COL_W,
+    width > 0 ? Math.floor(width / data.length) : 0,
+  );
+
   return (
     <View style={[s.card, s.mx]}>
       <View style={s.rowBetween}>
@@ -308,34 +266,64 @@ function CashFlowChart() {
           <Legend color={colors.primarySoft} label="Despesas" />
         </View>
       </View>
-      <View style={[s.chart, { height: H + 24 }]}>
-        {CASHFLOW.map((c) => (
-          <View key={c.m} style={s.chartCol}>
-            <View
-              style={[s.row, { alignItems: 'flex-end', height: H, gap: 4 }]}
-            >
+
+      <View style={s.periodRow}>
+        <SegmentedControl
+          size="sm"
+          options={PERIOD_OPTIONS}
+          value={period}
+          onChange={onPeriodChange}
+        />
+      </View>
+
+      <View
+        accessibilityRole="image"
+        accessibilityLabel={
+          hasData
+            ? `Receitas e despesas dos últimos ${period} meses`
+            : `Receitas e despesas dos últimos ${period} meses, ainda sem movimentações`
+        }
+      >
+        <ScrollView
+          ref={scrollRef}
+          horizontal
+          nestedScrollEnabled
+          style={s.chart}
+          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+          onContentSizeChange={() =>
+            scrollRef.current?.scrollToEnd({ animated: false })
+          }
+        >
+          {data.map((c) => (
+            <View key={c.label} style={[s.chartCol, { width: colW }]}>
               <View
-                style={[
-                  s.bar,
-                  {
-                    height: (c.r / 100) * H,
-                    backgroundColor: colors.primary,
-                  },
-                ]}
-              />
-              <View
-                style={[
-                  s.bar,
-                  {
-                    height: (c.d / 100) * H,
-                    backgroundColor: colors.primarySoft,
-                  },
-                ]}
-              />
+                style={[s.row, { alignItems: 'flex-end', height: CHART_H, gap: 4 }]}
+              >
+                <View
+                  style={[
+                    s.bar,
+                    {
+                      height: barHeight(c.income),
+                      backgroundColor: colors.primary,
+                      opacity: hasData ? 1 : 0.35,
+                    },
+                  ]}
+                />
+                <View
+                  style={[
+                    s.bar,
+                    {
+                      height: barHeight(c.expense),
+                      backgroundColor: colors.primarySoft,
+                      opacity: hasData ? 1 : 0.35,
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={s.chartLabel}>{c.label}</Text>
             </View>
-            <Text style={s.chartLabel}>{c.m}</Text>
-          </View>
-        ))}
+          ))}
+        </ScrollView>
       </View>
     </View>
   );
@@ -355,28 +343,6 @@ const Legend = ({ color, label }: { color: string; label: string }) => (
   </View>
 );
 
-function Shortcuts() {
-  return (
-    <View>
-      <Text style={[s.sectionTitle, s.mx]}>Atalhos rápidos</Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: H_PAD, gap: 10 }}
-      >
-        {SHORTCUTS.map((sc) => (
-          <TouchableOpacity key={sc.id} style={s.shortcut} activeOpacity={0.7}>
-            <View style={s.shortcutIcon}>
-              <Feather name={sc.icon} size={18} color={colors.primary} />
-            </View>
-            <Text style={s.shortcutLabel}>{sc.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-    </View>
-  );
-}
-
 const Tag = ({ label, negative }: { label: string; negative?: boolean }) => (
   <View
     style={[
@@ -385,135 +351,108 @@ const Tag = ({ label, negative }: { label: string; negative?: boolean }) => (
     ]}
   >
     <Text
-      style={[
-        s.tagText,
-        { color: negative ? colors.danger : colors.success },
-      ]}
+      style={[s.tagText, { color: negative ? colors.danger : colors.success }]}
     >
       {label}
     </Text>
   </View>
 );
 
-function LatestEntries() {
+function LatestEntries({
+  entries,
+  searching,
+}: {
+  entries: OverviewEntry[];
+  searching: boolean;
+}) {
   return (
     <View style={[s.card, s.mx]}>
       <View style={[s.rowBetween, s.cardHeader]}>
         <Text style={s.cardTitle}>Últimos lançamentos</Text>
+        {/* TODO: navegar para a lista completa de lançamentos. */}
         <TouchableOpacity>
           <Text style={s.link}>Ver todos</Text>
         </TouchableOpacity>
       </View>
-      <ScrollView
-        style={{ maxHeight: LIST_MAX_H }}
-        nestedScrollEnabled
-        showsVerticalScrollIndicator={false}
-      >
-        {ENTRIES.map((e, i) => {
-          const neg = e.amount < 0;
-          return (
-            <View key={e.id} style={[s.listItem, i > 0 && s.divider]}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.itemTitle}>{e.title}</Text>
-                <View style={[s.row, { marginTop: 4 }]}>
-                  <Tag label={e.category} negative={neg} />
-                  <Text style={s.itemDate}>{e.date}</Text>
+
+      {entries.length === 0 ? (
+        <Text style={s.empty}>
+          {searching
+            ? 'Nenhum lançamento encontrado.'
+            : 'Nenhum lançamento ainda. Toque em + para registrar.'}
+        </Text>
+      ) : (
+        <ScrollView
+          style={{ maxHeight: LIST_MAX_H }}
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+        >
+          {entries.map((e, i) => {
+            const neg = e.amount < 0;
+            return (
+              <View key={e.id} style={[s.listItem, i > 0 && s.divider]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.itemTitle}>{e.title}</Text>
+                  <View style={[s.row, { marginTop: 4 }]}>
+                    <Tag label={e.category} negative={neg} />
+                    <Text style={s.itemDate}>{formatEntryDate(e.date)}</Text>
+                  </View>
                 </View>
+                <Text
+                  style={[
+                    s.amount,
+                    { color: neg ? colors.danger : colors.success },
+                  ]}
+                >
+                  {neg ? '- ' : '+ '}
+                  {formatCurrency(Math.abs(e.amount))}
+                </Text>
               </View>
-              <Text
-                style={[
-                  s.amount,
-                  { color: neg ? colors.danger : colors.success },
-                ]}
-              >
-                {neg ? '- ' : '+ '}
-                {brl(e.amount)}
-              </Text>
-            </View>
-          );
-        })}
-      </ScrollView>
+            );
+          })}
+        </ScrollView>
+      )}
     </View>
   );
 }
 
-function ExpensesByCategory() {
+function ExpensesByCategory({ items }: { items: CategoryShare[] }) {
   return (
     <View style={[s.card, s.mx]}>
       <Text style={[s.cardTitle, { marginBottom: 12 }]}>
         Despesas por categoria
       </Text>
-      <ScrollView
-        style={{ maxHeight: LIST_MAX_H - 40 }}
-        nestedScrollEnabled
-        showsVerticalScrollIndicator={false}
-      >
-        {CATEGORIES.map((c) => (
-          <View key={c.name} style={{ marginBottom: 16 }}>
-            <View style={s.rowBetween}>
-              <Text style={s.catName}>{c.name}</Text>
-              <Text style={s.catPct}>{c.pct}%</Text>
-            </View>
-            <View style={s.track}>
-              <View
-                style={[
-                  s.fill,
-                  {
-                    width: `${c.pct}%`,
-                    backgroundColor: c.strong
-                      ? colors.primary
-                      : colors.primarySoft,
-                  },
-                ]}
-              />
-            </View>
-          </View>
-        ))}
-      </ScrollView>
-    </View>
-  );
-}
 
-function UpcomingDues() {
-  return (
-    <View style={[s.card, s.mx]}>
-      <View style={[s.rowBetween, s.cardHeader]}>
-        <Text style={s.cardTitle}>Próximos vencimentos</Text>
-        <Feather name="chevron-right" size={18} color={colors.primary} />
-      </View>
-      {DUES.map((d, i) => {
-        const pay = d.type === 'pagar';
-        return (
-          <View key={d.id} style={[s.listItem, i > 0 && s.divider]}>
-            <View
-              style={[
-                s.dueIcon,
-                {
-                  backgroundColor: pay
-                    ? colors.dangerTint
-                    : colors.primaryTint,
-                },
-              ]}
-            >
-              <Feather
-                name="file-text"
-                size={16}
-                color={pay ? colors.danger : colors.success}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.itemTitle}>{d.title}</Text>
-              <View style={[s.row, { marginTop: 4 }]}>
-                <Tag label={pay ? 'A pagar' : 'A receber'} negative={pay} />
-                <Text style={s.itemDate}>{d.date}</Text>
+      {items.length === 0 ? (
+        <Text style={s.empty}>Sem despesas neste período.</Text>
+      ) : (
+        <ScrollView
+          style={{ maxHeight: LIST_MAX_H - 40 }}
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+        >
+          {items.map((c, i) => (
+            <View key={c.name} style={{ marginBottom: 16 }}>
+              <View style={s.rowBetween}>
+                <Text style={s.catName}>{c.name}</Text>
+                <Text style={s.catPct}>{c.pct}%</Text>
+              </View>
+              <View style={s.track}>
+                <View
+                  style={[
+                    s.fill,
+                    {
+                      width: `${c.pct}%`,
+                      backgroundColor:
+                        i < 2 ? colors.primary : colors.primarySoft,
+                    },
+                  ]}
+                />
               </View>
             </View>
-            <Text style={[s.amount, { color: colors.text }]}>
-              {brl(d.amount)}
-            </Text>
-          </View>
-        );
-      })}
+          ))}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -525,7 +464,7 @@ const TABS: {
   icon: keyof typeof Feather.glyphMap;
 }[] = [
   { key: 'inicio', label: 'Início', icon: 'home' },
-  { key: 'mov', label: 'Movimentações', icon: 'repeat' },
+  { key: 'mov', label: 'Histórico', icon: 'clock' },
   { key: 'rel', label: 'Relatórios', icon: 'trending-up' },
   { key: 'perfil', label: 'Perfil', icon: 'user' },
 ];
@@ -573,11 +512,64 @@ export function BottomTabBar({
 
 export type DashboardScreenMobileProps = {
   onLogout?: () => void;
+  onNavigate?: (key: string) => void;
+  onQuickAction?: (action: QuickAction) => void;
 };
 
-export function DashboardScreenMobile({onLogout}: DashboardScreenMobileProps) {
+export function DashboardScreenMobile({
+  onLogout,
+  onNavigate,
+  onQuickAction,
+}: DashboardScreenMobileProps) {
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [filter, setFilter] = useState<DashboardFilter>({ scope: 'personal' });
+
+  const { data: companiesData } = useCompanies();
+  const companies = companiesData ?? NO_COMPANIES;
+
+  const { data } = useOverview(filter);
+  const [period, setPeriod] = useState<CashFlowPeriod>(6);
+  const { data: cashFlowData } = useCashFlow(filter, period);
+  const emptyCashFlow = useMemo(() => createEmptyCashFlow(period), [period]);
+  const cashFlow = cashFlowData ?? emptyCashFlow;
+  const emptyOverview = useMemo(() => createEmptyOverview(), []);
+  const overview = data ?? emptyOverview;
+
+  const kpis = useMemo(
+    () => buildKpis(overview, balanceCaption(filter, companies)),
+    [overview, filter, companies],
+  );
+
+  const term = query.trim().toLowerCase();
+  const entries = useMemo(
+    () =>
+      term
+        ? overview.entries.filter(
+            (e) =>
+              e.title.toLowerCase().includes(term) ||
+              e.category.toLowerCase().includes(term),
+          )
+        : overview.entries,
+    [overview.entries, term],
+  );
+
+  const monthYear = formatMonthYear(new Date());
+
+  function handleSelectItem(key: string) {
+    setMenuOpen(false);
+    if (key === 'inicio') {
+      router.replace('/dashboard');
+      return;
+    }
+    onNavigate?.(key);
+  }
+
+  function handleQuickAction(action: QuickAction) {
+    setAddOpen(false);
+    onQuickAction?.(action);
+  }
 
   function handleLogout() {
     setMenuOpen(false);
@@ -594,9 +586,12 @@ export function DashboardScreenMobile({onLogout}: DashboardScreenMobileProps) {
         showsVerticalScrollIndicator={false}
       >
         <View style={s.mx}>
-          <Header onLogoPress={() => setMenuOpen(true)} />
+          <Header
+            onLogoPress={() => setMenuOpen(true)}
+            onAddPress={() => setAddOpen(true)}
+          />
           <Text style={s.hello}>Olá, bem-vindo de volta</Text>
-          <Text style={s.subtitle}>Resumo financeiro de outubro de 2026</Text>
+          <Text style={s.subtitle}>Resumo financeiro de {monthYear}</Text>
           <View style={s.search}>
             <Feather name="search" size={16} color={colors.muted} />
             <TextInput
@@ -607,31 +602,45 @@ export function DashboardScreenMobile({onLogout}: DashboardScreenMobileProps) {
               style={s.searchInput}
             />
           </View>
-          <Text style={s.overview}>Visão geral · outubro 2026</Text>
+          <Text style={s.overview}>Visão geral · {monthYear}</Text>
+          <OverviewFilter
+            value={filter}
+            companies={companies}
+            onChange={setFilter}
+          />
         </View>
 
-        <KpiCarousel />
+        <KpiCarousel kpis={kpis} />
         <View style={s.gap} />
-        <CashFlowChart />
+        <CashFlowChart data={cashFlow} period={period} onPeriodChange={setPeriod} />
         <View style={s.gap} />
-        <Shortcuts />
+        <LatestEntries entries={entries} searching={term.length > 0} />
         <View style={s.gap} />
-        <LatestEntries />
+        <ExpensesByCategory items={overview.expensesByCategory} />
         <View style={s.gap} />
-        <ExpensesByCategory />
-        <View style={s.gap} />
-        <UpcomingDues />
       </ScrollView>
       <BottomTabBar />
       <SideDrawer
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
+        sections={DRAWER_SECTIONS}
+        activeKey="inicio"
+        onSelectItem={handleSelectItem}
         footer={
-          <TouchableOpacity style={s.logout} onPress={handleLogout} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={s.logout}
+            onPress={handleLogout}
+            activeOpacity={0.7}
+          >
             <Feather name="log-out" size={18} color={theme.primary} />
             <Text style={s.logoutText}>Sair</Text>
           </TouchableOpacity>
         }
+      />
+      <QuickActionsMenu
+        visible={addOpen}
+        onClose={() => setAddOpen(false)}
+        onSelect={handleQuickAction}
       />
     </SafeAreaView>
   );
@@ -649,7 +658,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  onPrimary: { color: theme.primarySoft},
+  onPrimary: { color: colors.card },
   primary: { color: theme.primary },
 
   headerRow: {
@@ -658,16 +667,17 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     marginTop: 20,
   },
-  logout: { 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    gap: 10, 
+  addButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow,
   },
-  logoutText: { 
-    fontSize: 14, 
-    fontWeight: '700', 
-    color: theme.primary 
-  },
+  logout: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  logoutText: { fontSize: 14, fontWeight: '700', color: theme.primary },
 
   hello: {
     fontSize: 19,
@@ -736,44 +746,19 @@ const s = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   cardTitle: { fontSize: 14, fontWeight: '700', color: colors.primary },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.primary,
-    marginBottom: 12,
-  },
   link: { fontSize: 11, fontWeight: '700', color: colors.primary },
-
-  chart: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginTop: 16,
-    paddingHorizontal: 4,
+  empty: {
+    fontSize: 12,
+    color: colors.muted,
+    textAlign: 'center',
+    paddingVertical: 20,
   },
+
+  chart: { marginTop: 16 },
+  periodRow: { marginTop: 12 },
   chartCol: { alignItems: 'center' },
-  bar: { width: 10, borderRadius: 2 },
+  bar: { width: BAR_W, borderRadius: 2 },
   chartLabel: { fontSize: 9, color: colors.muted, marginTop: 8 },
-
-  shortcut: {
-    width: 88,
-    height: 80,
-    borderRadius: 12,
-    backgroundColor: colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 8,
-  },
-  shortcutIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  shortcutLabel: { fontSize: 10, color: colors.text, textAlign: 'center' },
 
   listItem: {
     flexDirection: 'row',
@@ -787,13 +772,6 @@ const s = StyleSheet.create({
   amount: { fontSize: 11, fontWeight: '700' },
   tag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
   tagText: { fontSize: 9, fontWeight: '700' },
-  dueIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 
   catName: { fontSize: 12, color: colors.text },
   catPct: { fontSize: 11, fontWeight: '700', color: colors.text },
