@@ -16,9 +16,17 @@ export type CadastroForm = {
 
 export type CadastroErrors = Partial<Record<keyof CadastroForm, string>>;
 
+export const REQUIRED_FIELDS: (keyof CadastroForm)[] = [
+  'name',
+  'email',
+  'nomeEmpresa',
+  'password',
+  'confirm',
+];
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const onlyDigits =  (value: string) => value.replace(/|D/g, '');
+const onlyDigits = (value: string) => value.replace(/\D/g, '');
 
 function isValidCPF(raw: string): boolean {
   const cpf = onlyDigits(raw);
@@ -80,7 +88,6 @@ export function validateCadastro(f: CadastroForm): CadastroErrors {
 
   if (!f.confirm) e.confirm = 'Campo obrigatório.';
   else if (f.confirm !== f.password) e.confirm = 'As senhas não coincidem.';
-  return e;
 
   //Opcionais (só valida formato se houver conteúdo)
 
