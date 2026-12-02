@@ -14,13 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import {
-  Logo,
-  LogoText,
-  SegmentedControl,
-  SideDrawer,
-  type DrawerSection,
-} from '@shared/components';
+import { AppDrawer, Logo, LogoText, SegmentedControl } from '@shared/components';
 import { colors as theme, radius, shadow } from '@shared';
 import { formatCurrency, formatMonthYear } from '@shared/utils/formatters';
 import { logOut } from '@/features/auth';
@@ -63,18 +57,6 @@ type Kpi = {
 };
 
 const NO_COMPANIES: Company[] = [];
-
-const DRAWER_SECTIONS: DrawerSection[] = [
-  { items: [{ key: 'inicio', label: 'Início', icon: 'home' }] },
-  {
-    title: 'Gerenciamento',
-    items: [
-      { key: 'empresas', label: 'Empresas', icon: 'briefcase' },
-      { key: 'contas', label: 'Contas', icon: 'credit-card' },
-      { key: 'categorias', label: 'Categorias', icon: 'tag' },
-    ],
-  },
-];
 
 const PERIOD_OPTIONS: { key: CashFlowPeriod; label: string }[] = [
   { key: 3, label: '3 meses' },
@@ -270,6 +252,7 @@ function CashFlowChart({
       <View style={s.periodRow}>
         <SegmentedControl
           size="sm"
+          tone="card"
           options={PERIOD_OPTIONS}
           value={period}
           onChange={onPeriodChange}
@@ -473,9 +456,18 @@ export function BottomTabBar({
   active = 'inicio',
   onChange,
 }: {
-  active?: TabKey;
+  active?: TabKey | null;
   onChange?: (k: TabKey) => void;
 }) {
+  function handlePress(key: TabKey) {
+    if (key === active) return;
+    if (onChange) {
+      onChange(key);
+      return;
+    }
+    if (key === 'inicio') router.dismissTo('/dashboard');
+  }
+
   return (
     <SafeAreaView edges={['bottom']} style={s.tabBar}>
       {TABS.map((t) => {
@@ -484,7 +476,7 @@ export function BottomTabBar({
           <TouchableOpacity
             key={t.key}
             style={s.tab}
-            onPress={() => onChange?.(t.key)}
+            onPress={() => handlePress(t.key)}
           >
             <View
               style={[s.tabIcon, on && { backgroundColor: colors.primaryTint }]}
@@ -512,13 +504,11 @@ export function BottomTabBar({
 
 export type DashboardScreenMobileProps = {
   onLogout?: () => void;
-  onNavigate?: (key: string) => void;
   onQuickAction?: (action: QuickAction) => void;
 };
 
 export function DashboardScreenMobile({
   onLogout,
-  onNavigate,
   onQuickAction,
 }: DashboardScreenMobileProps) {
   const [query, setQuery] = useState('');
@@ -557,14 +547,6 @@ export function DashboardScreenMobile({
 
   const monthYear = formatMonthYear(new Date());
 
-  function handleSelectItem(key: string) {
-    setMenuOpen(false);
-    if (key === 'inicio') {
-      router.replace('/dashboard');
-      return;
-    }
-    onNavigate?.(key);
-  }
 
   function handleQuickAction(action: QuickAction) {
     setAddOpen(false);
@@ -620,22 +602,11 @@ export function DashboardScreenMobile({
         <View style={s.gap} />
       </ScrollView>
       <BottomTabBar />
-      <SideDrawer
+      <AppDrawer
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
-        sections={DRAWER_SECTIONS}
         activeKey="inicio"
-        onSelectItem={handleSelectItem}
-        footer={
-          <TouchableOpacity
-            style={s.logout}
-            onPress={handleLogout}
-            activeOpacity={0.7}
-          >
-            <Feather name="log-out" size={18} color={theme.primary} />
-            <Text style={s.logoutText}>Sair</Text>
-          </TouchableOpacity>
-        }
+        onLogout={handleLogout}
       />
       <QuickActionsMenu
         visible={addOpen}
@@ -676,8 +647,6 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     ...shadow,
   },
-  logout: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logoutText: { fontSize: 14, fontWeight: '700', color: theme.primary },
 
   hello: {
     fontSize: 19,
