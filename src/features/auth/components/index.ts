@@ -9,6 +9,8 @@ export {
   LoginScreenMobile,
   type LoginScreenMobileProps,
 } from './mobile/login-screen';
+export { ForgotPasswordScreen as ForgotPasswordScreenMobile } from './mobile/forgot-password-screen';
+export { ResetPasswordScreen as ResetPasswordScreenMobile } from './mobile/reset-password-screen';
 export * from './web/auth-card';
 export * from './web/field';
 export * from './web/forgot-password-card';

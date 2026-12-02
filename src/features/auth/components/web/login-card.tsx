@@ -19,10 +19,6 @@ export interface LoginCardProps {
   onDismissNotice?: () => void;
 }
 
-/**
- * Card "Entrar" (`#card-login`): formulário de login que foca
- * o primeiro campo vazio, igual à validação feita no site.
- */
 export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
   function LoginCard(
     { onSwitchToSignup, onForgotPassword, successNotice, onDismissNotice },
