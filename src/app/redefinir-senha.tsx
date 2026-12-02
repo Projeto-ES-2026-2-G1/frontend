@@ -1,4 +1,4 @@
-import { ResetPasswordScreen } from '../features/auth/components/mobile/reset-password-screen';
+import { ResetPasswordScreen } from '@features/auth';
 
 export default function RedefinirSenhaRoute() {
   return <ResetPasswordScreen />;

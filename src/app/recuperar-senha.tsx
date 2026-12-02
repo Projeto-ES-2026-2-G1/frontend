@@ -1,4 +1,4 @@
-import { ForgotPasswordScreen } from '@features/auth/components/mobile/forgot-password-screen';
+import { ForgotPasswordScreen } from '@features/auth';
 
 export default function RecuperarSenhaRoute() {
   return <ForgotPasswordScreen />;
