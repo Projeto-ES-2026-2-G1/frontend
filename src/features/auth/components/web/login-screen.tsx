@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { router, useLocalSearchParams, usePathname } from 'expo-router';
+import { Redirect, router, useLocalSearchParams, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
@@ -18,6 +18,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { BrandColors, FontFamily, useResponsive } from '@shared';
+import { getPostAuthRoute, isLoggedIn } from '../../service';
 import type { AuthCardActive, AuthCardHandle } from '../../types';
 import { ForgotPasswordCard } from './forgot-password-card';
 import { CheckIcon } from './icons';
@@ -200,6 +201,10 @@ export function LoginScreen({ initialCard }: LoginScreenProps = {}) {
 
   const headlineFontSize = getHeadlineFontSize(width);
 
+  if (isLoggedIn() && (active === 'login' || active === 'cadastro')) {
+    return <Redirect href={getPostAuthRoute()} />;
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
@@ -281,6 +286,7 @@ export function LoginScreen({ initialCard }: LoginScreenProps = {}) {
             <Animated.View
               style={[
                 styles.card,
+                styles.cardSignup,
                 isLoginStacked && styles.cardStacked,
                 animatedCard,
                 active === 'cadastro' ? styles.cardVisible : styles.cardHidden,
@@ -436,6 +442,9 @@ const styles = StyleSheet.create({
     backgroundColor: BrandColors.white,
     // box-shadow: 0 12px 28px rgba(0, 65, 46, 0.10)
     boxShadow: '0 12px 28px rgba(0, 65, 46, 0.10)',
+  },
+  cardSignup: {
+    maxWidth: 520,
   },
   cardStacked: {
     padding: 36,
