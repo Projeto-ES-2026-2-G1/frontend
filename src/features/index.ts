@@ -1,4 +1,5 @@
 export * from './auth';
+export * from './categories';
 export * from './companies';
 export * from './dashboard';
 export * from './home';
