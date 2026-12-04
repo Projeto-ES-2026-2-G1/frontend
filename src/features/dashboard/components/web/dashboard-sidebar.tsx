@@ -21,7 +21,7 @@ import {
 
 interface MenuItem {
   /** Destino do item ("#" = ainda sem tela, como no site). */
-  href: '/dashboard' | '/empresas' | '#';
+  href: '/dashboard' | '/empresas' | '/contas' | '#';
   label: string;
   Icon: ComponentType<DashboardIconProps>;
 }
@@ -34,8 +34,7 @@ const MENU_ITEMS: MenuItem[] = [
   { href: '#', label: 'Despesas', Icon: ExpenseIcon },
   { href: '#', label: 'Fluxo de caixa', Icon: CashFlowIcon },
   { href: '/empresas', label: 'Empresas', Icon: CompanyIcon },
-  // TODO: criar a tela de Contas (F4.4).
-  { href: '#', label: 'Contas', Icon: AccountsIcon },
+  { href: '/contas', label: 'Contas', Icon: AccountsIcon },
   { href: '#', label: 'Clientes', Icon: CustomersIcon },
   { href: '#', label: 'Relatórios', Icon: ReportIcon },
   { href: '#', label: 'Configurações', Icon: SettingsIcon },

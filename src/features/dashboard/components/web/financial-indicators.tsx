@@ -6,6 +6,10 @@ import { IndicatorCard, type IndicatorCardProps } from './indicator-card';
 export interface FinancialIndicatorsProps {
   /** Nota do indicador "Saldo atual", que muda com o contexto selecionado. */
   saldoNote: string;
+  /** Saldo consolidado das contas visíveis no contexto atual. */
+  saldoAtual?: number;
+  /** Atalho opcional para abrir `/contas` ao clicar no card "Saldo atual". */
+  onPressSaldo?: () => void;
   /** Colunas por linha (3 ≥ 1100px, 2 > 800px, 1 ≤ 800px, como no site). */
   columns: 1 | 2 | 3;
 }
@@ -16,12 +20,24 @@ export interface FinancialIndicatorsProps {
  * valor-receitas, valor-despesas, valor-a-receber, valor-resultado e
  * valor-retiradas do HTML original).
  */
-export function FinancialIndicators({ saldoNote, columns }: FinancialIndicatorsProps) {
-  // Valores ainda zerados: as movimentações serão carregadas com a API.
+export function FinancialIndicators({
+  saldoNote,
+  saldoAtual = 0,
+  onPressSaldo,
+  columns,
+}: FinancialIndicatorsProps) {
+  // Valores ainda zerados para movimentações: o saldo atual já reflete as contas cadastradas.
   const valorInicial = formatCurrency(0);
 
   const items: IndicatorCardProps[] = [
-    { label: 'Saldo atual', value: valorInicial, note: saldoNote, variant: 'dark' },
+    {
+      label: 'Saldo atual',
+      value: formatCurrency(saldoAtual),
+      note: saldoNote,
+      variant: 'dark',
+      onPress: onPressSaldo,
+      actionLabel: onPressSaldo ? 'Ver contas' : undefined,
+    },
     { label: 'Receitas', value: valorInicial, note: 'Neste mês' },
     { label: 'Despesas', value: valorInicial, note: 'Neste mês' },
     { label: 'Resultado do período', value: valorInicial, note: 'Receitas menos despesas' },

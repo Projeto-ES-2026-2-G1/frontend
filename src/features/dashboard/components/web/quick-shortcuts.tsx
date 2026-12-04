@@ -1,8 +1,10 @@
 import React from 'react';
 import type { ComponentType } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { BrandColors, FontFamily } from '@shared';
 import {
+  AccountsIcon,
   BarChartIcon,
   MinusIcon,
   PlusIcon,
@@ -13,6 +15,7 @@ import {
 interface Shortcut {
   label: string;
   Icon: ComponentType<DashboardIconProps>;
+  href?: '/contas';
 }
 
 const SHORTCUTS: Shortcut[] = [
@@ -41,12 +44,27 @@ export function QuickShortcuts({ columns }: QuickShortcutsProps) {
 
   return (
     <View>
-      <Text style={styles.sectionTitle}>Atalhos rápidos</Text>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Atalhos rápidos</Text>
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.accountsShortcut,
+            pressed && styles.accountsShortcutPressed,
+          ]}
+          accessibilityRole="link"
+          accessibilityLabel="Gerenciar contas financeiras"
+          onPress={() => router.push('/contas')}
+        >
+          <AccountsIcon size={16} color={BrandColors.darkGreen} />
+          <Text style={styles.accountsShortcutText}>Gerenciar contas</Text>
+        </Pressable>
+      </View>
 
       <View style={styles.grid}>
         {rows.map((row) => (
           <View key={row.map(({ label }) => label).join('|')} style={styles.row}>
-            {row.map(({ label, Icon }) => (
+            {row.map(({ label, Icon, href }) => (
               <Pressable
                 key={label}
                 style={({ pressed }) => [
@@ -55,8 +73,9 @@ export function QuickShortcuts({ columns }: QuickShortcutsProps) {
                 ]}
                 accessibilityRole="button"
                 onPress={() => {
-                  // TODO (do site): abrir o fluxo do respectivo atalho
-                  // (dados virão com a API).
+                  if (href) {
+                    router.push(href);
+                  }
                 }}
               >
                 <View style={styles.iconTile}>
@@ -75,11 +94,38 @@ export function QuickShortcuts({ columns }: QuickShortcutsProps) {
 }
 
 const styles = StyleSheet.create({
+  sectionHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 14,
+  },
   sectionTitle: {
     fontFamily: FontFamily.title,
     fontSize: 19,
     lineHeight: 19 * 1.3,
-    marginBottom: 14,
+  },
+  accountsShortcut: {
+    height: 36,
+    paddingHorizontal: 13,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: BrandColors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: BrandColors.white,
+  },
+  accountsShortcutPressed: {
+    borderColor: BrandColors.darkGreen,
+    backgroundColor: '#F4F8F2',
+  },
+  accountsShortcutText: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 13,
+    color: BrandColors.darkGreen,
   },
   // .atalhos__lista
   grid: {

@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Redirect } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandColors } from '@shared';
 import { useResponsive } from '@shared/hooks';
+import { useAccounts } from '@features/accounts/context';
+import { roundCurrency } from '@features/accounts/validation';
 import { isLoggedIn } from '@features/auth';
 import { useCompanies } from '@features/companies/context';
 import type { FinancialContext } from '../../types';
@@ -48,14 +50,47 @@ function DashboardLine({ split, first, second }: DashboardLineProps) {
 export function DashboardScreen() {
   const { columns, isCardsStacked, isMenuInline } = useResponsive();
   const { activeCompany } = useCompanies();
+  const { getAccountsByContext } = useAccounts();
   const [context, setContext] = useState<FinancialContext>('todos');
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+
+  const visibleAccounts = useMemo(
+    () =>
+      getAccountsByContext(
+        context,
+        context === 'empresa' ? activeCompany?.id ?? null : null
+      ),
+    [activeCompany?.id, context, getAccountsByContext]
+  );
+
+  const effectiveAccountId = useMemo(() => {
+    if (!selectedAccountId) return null;
+    return visibleAccounts.some((account) => account.id === selectedAccountId)
+      ? selectedAccountId
+      : null;
+  }, [selectedAccountId, visibleAccounts]);
+
+  const saldoAtual = useMemo(() => {
+    if (effectiveAccountId) {
+      const selected = visibleAccounts.find((account) => account.id === effectiveAccountId);
+      return selected?.currentBalance ?? 0;
+    }
+    return roundCurrency(
+      visibleAccounts.reduce((sum, account) => sum + account.currentBalance, 0)
+    );
+  }, [effectiveAccountId, visibleAccounts]);
 
   if (!isLoggedIn()) {
     return <Redirect href="/login" />;
   }
 
-  const saldoNote =
-    context === 'empresa' && activeCompany
+  const selectedAccount = effectiveAccountId
+    ? visibleAccounts.find((account) => account.id === effectiveAccountId) ?? null
+    : null;
+
+  const saldoNote = selectedAccount
+    ? `Conta: ${selectedAccount.name}`
+    : context === 'empresa' && activeCompany
       ? `Contas de ${activeCompany.name}`
       : CONTEXT_NOTES[context];
 
@@ -76,7 +111,12 @@ export function DashboardScreen() {
         >
           <DashboardHeader context={context} onChange={setContext} isCompact={isMenuInline} />
 
-          <FinancialIndicators saldoNote={saldoNote} columns={columns} />
+          <FinancialIndicators
+            saldoNote={saldoNote}
+            saldoAtual={saldoAtual}
+            onPressSaldo={() => router.push('/contas')}
+            columns={columns}
+          />
 
           <DashboardLine split={!isCardsStacked} first={<CashFlowChart />} second={<UpcomingDues />} />
 
@@ -84,7 +124,15 @@ export function DashboardScreen() {
 
           <DashboardLine
             split={!isCardsStacked}
-            first={<TransactionsTable hideCategoryColumn={isMenuInline} />}
+            first={
+              <TransactionsTable
+                hideCategoryColumn={isMenuInline}
+                selectedAccountId={effectiveAccountId}
+                onChangeAccountId={setSelectedAccountId}
+                context={context}
+                companyId={context === 'empresa' ? activeCompany?.id ?? null : null}
+              />
+            }
             second={<CategoryBreakdown />}
           />
         </ScrollView>

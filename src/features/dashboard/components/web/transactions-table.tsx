@@ -1,11 +1,18 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BrandColors, FontFamily } from '@shared';
+import { AccountFilter } from '@features/accounts/components/web/account-filter';
+import type { FinancialContext } from '../../types';
 import { EmptyMessage } from './empty-message';
 
 export interface TransactionsTableProps {
   /** ≤800px: a coluna "Categoria" é ocultada (media query do site). */
   hideCategoryColumn?: boolean;
+  /** Conta selecionada para filtrar lançamentos (integração F4.4 / #56). */
+  selectedAccountId?: string | null;
+  onChangeAccountId?: (accountId: string | null) => void;
+  context?: FinancialContext;
+  companyId?: string | null;
 }
 
 /**
@@ -13,24 +20,42 @@ export interface TransactionsTableProps {
  * TODO: preencher as linhas a partir dos dados reais (id corpo-lancamentos
  * do HTML original); enquanto isso, a tabela carrega com a mensagem vazia.
  */
-export function TransactionsTable({ hideCategoryColumn = false }: TransactionsTableProps) {
+export function TransactionsTable({
+  hideCategoryColumn = false,
+  selectedAccountId = null,
+  onChangeAccountId,
+  context = 'todos',
+  companyId = null,
+}: TransactionsTableProps) {
   return (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
         <Text style={styles.title}>Últimos lançamentos</Text>
 
-        {/* TODO: navegar para a lista completa de lançamentos. */}
-        <Pressable
-          style={styles.link}
-          accessibilityRole="link"
-          onPress={() => undefined}
-        >
-          {({ pressed }) => (
-            <Text style={[styles.linkText, pressed && styles.linkTextPressed]}>
-              Ver todos
-            </Text>
+        <View style={styles.headerRight}>
+          {onChangeAccountId && (
+            <AccountFilter
+              compact
+              value={selectedAccountId}
+              onChange={onChangeAccountId}
+              context={context}
+              companyId={companyId}
+            />
           )}
-        </Pressable>
+
+          {/* TODO: navegar para a lista completa de lançamentos (#56). */}
+          <Pressable
+            style={styles.link}
+            accessibilityRole="link"
+            onPress={() => undefined}
+          >
+            {({ pressed }) => (
+              <Text style={[styles.linkText, pressed && styles.linkTextPressed]}>
+                Ver todos
+              </Text>
+            )}
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.table}>
@@ -65,8 +90,15 @@ const styles = StyleSheet.create({
   },
   cardHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 12,
   },
   title: {
