@@ -9,6 +9,7 @@ import { getCompanyInitials } from '@features/companies/validation';
 import {
   AccountsIcon,
   CashFlowIcon,
+  CategoriesIcon,
   CompanyIcon,
   CustomersIcon,
   ExpenseIcon,
@@ -21,7 +22,7 @@ import {
 
 interface MenuItem {
   /** Destino do item ("#" = ainda sem tela, como no site). */
-  href: '/dashboard' | '/empresas' | '#';
+  href: '/dashboard' | '/empresas' | '/categorias' | '#';
   label: string;
   Icon: ComponentType<DashboardIconProps>;
 }
@@ -36,6 +37,7 @@ const MENU_ITEMS: MenuItem[] = [
   { href: '/empresas', label: 'Empresas', Icon: CompanyIcon },
   // TODO: criar a tela de Contas (F4.4).
   { href: '#', label: 'Contas', Icon: AccountsIcon },
+  { href: '/categorias', label: 'Categorias', Icon: CategoriesIcon },
   { href: '#', label: 'Clientes', Icon: CustomersIcon },
   { href: '#', label: 'Relatórios', Icon: ReportIcon },
   { href: '#', label: 'Configurações', Icon: SettingsIcon },
