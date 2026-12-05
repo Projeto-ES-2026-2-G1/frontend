@@ -6,6 +6,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuthUserId } from '@features/auth';
 import { ALL_STANDARD_CATEGORY_KEYS, buildStandardCategoryKey } from '../constants';
 import {
   createCategory as createCategoryRequest,
@@ -68,15 +69,29 @@ export interface CategoryProviderProps {
  */
 export function CategoryProvider({ children }: CategoryProviderProps) {
   const queryClient = useQueryClient();
+  const authUserId = useAuthUserId();
+  const resolvedUserId = authUserId ?? undefined;
+
+  const categoriesQueryKey = useMemo(
+    () => [...CATEGORIES_QUERY_KEY, authUserId ?? 'anonymous'] as const,
+    [authUserId]
+  );
+
+  const preferencesQueryKey = useMemo(
+    () => [...CATEGORY_PREFERENCES_QUERY_KEY, authUserId ?? 'anonymous'] as const,
+    [authUserId]
+  );
 
   const categoriesQuery = useQuery({
-    queryKey: CATEGORIES_QUERY_KEY,
-    queryFn: () => listCategories(),
+    queryKey: categoriesQueryKey,
+    queryFn: () => listCategories({ userId: resolvedUserId }),
+    enabled: Boolean(authUserId),
   });
 
   const preferencesQuery = useQuery({
-    queryKey: CATEGORY_PREFERENCES_QUERY_KEY,
-    queryFn: () => getCategoryPreferencesService().getPreferences(),
+    queryKey: preferencesQueryKey,
+    queryFn: () => getCategoryPreferencesService().getPreferences(resolvedUserId),
+    enabled: Boolean(authUserId),
   });
 
   const activeStandardKeys = useMemo(
@@ -133,27 +148,29 @@ export function CategoryProvider({ children }: CategoryProviderProps) {
   );
 
   const createMutation = useMutation({
-    mutationFn: (payload: CategoryPayload) => createCategoryRequest(payload),
+    mutationFn: (payload: CategoryPayload) =>
+      createCategoryRequest(payload, { userId: resolvedUserId }),
     onSuccess: async () => {
-      const refreshed = await listCategories();
-      queryClient.setQueryData(CATEGORIES_QUERY_KEY, refreshed);
+      const refreshed = await listCategories({ userId: resolvedUserId });
+      queryClient.setQueryData(categoriesQueryKey, refreshed);
     },
   });
 
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: CategoryPayload }) =>
-      updateCategoryRequest(id, payload),
+      updateCategoryRequest(id, payload, { userId: resolvedUserId }),
     onSuccess: async () => {
-      const refreshed = await listCategories();
-      queryClient.setQueryData(CATEGORIES_QUERY_KEY, refreshed);
+      const refreshed = await listCategories({ userId: resolvedUserId });
+      queryClient.setQueryData(categoriesQueryKey, refreshed);
     },
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (category: Category) => deleteCategoryRequest(category),
+    mutationFn: (category: Category) =>
+      deleteCategoryRequest(category, { userId: resolvedUserId }),
     onSuccess: async () => {
-      const refreshed = await listCategories();
-      queryClient.setQueryData(CATEGORIES_QUERY_KEY, refreshed);
+      const refreshed = await listCategories({ userId: resolvedUserId });
+      queryClient.setQueryData(categoriesQueryKey, refreshed);
     },
   });
 
@@ -167,18 +184,20 @@ export function CategoryProvider({ children }: CategoryProviderProps) {
     }) =>
       getCategoryPreferencesService().savePreferences(keys, {
         completedOnboarding,
+        userId: resolvedUserId,
       }),
     onSuccess: (updated) => {
-      queryClient.setQueryData(CATEGORY_PREFERENCES_QUERY_KEY, updated);
+      queryClient.setQueryData(preferencesQueryKey, updated);
     },
   });
 
   const reloadCategories = useCallback(async () => {
+    if (!authUserId) return;
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY }),
-      queryClient.invalidateQueries({ queryKey: CATEGORY_PREFERENCES_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: categoriesQueryKey }),
+      queryClient.invalidateQueries({ queryKey: preferencesQueryKey }),
     ]);
-  }, [queryClient]);
+  }, [authUserId, categoriesQueryKey, preferencesQueryKey, queryClient]);
 
   const createCategory = useCallback(
     (payload: CategoryPayload) => createMutation.mutateAsync(payload),

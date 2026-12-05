@@ -15,6 +15,7 @@ import {
   Outfit_600SemiBold,
 } from '@expo-google-fonts/outfit';
 import { queryClient } from '@shared/api';
+import { AccountProvider } from '@features/accounts';
 import { CategoryProvider } from '@features/categories';
 import { CompanyProvider } from '@features/companies';
 
@@ -47,10 +48,12 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <CompanyProvider>
-          <CategoryProvider>
-            <Stack screenOptions={{ headerShown: false }} />
-            <StatusBar style="auto" />
-          </CategoryProvider>
+          <AccountProvider>
+            <CategoryProvider>
+              <Stack screenOptions={{ headerShown: false }} />
+              <StatusBar style="auto" />
+            </CategoryProvider>
+          </AccountProvider>
         </CompanyProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

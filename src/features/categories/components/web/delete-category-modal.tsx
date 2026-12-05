@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -31,16 +31,23 @@ interface DeleteCategoryContentProps {
   category: Category;
   onClose: () => void;
   onConfirm: (category: Category) => Promise<void>;
+  onBusyChange: (busy: boolean) => void;
 }
 
 function DeleteCategoryContent({
   category,
   onClose,
   onConfirm,
+  onBusyChange,
 }: DeleteCategoryContentProps) {
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [blockedByApi, setBlockedByApi] = useState(false);
+
+  useEffect(() => {
+    onBusyChange(isDeleting);
+    return () => onBusyChange(false);
+  }, [isDeleting, onBusyChange]);
 
   const isBlocked = categoryHasLinkedTransactions(category) || blockedByApi;
   const isIncome = category.transactionType === 'INCOME';
@@ -218,12 +225,24 @@ export function DeleteCategoryModal({
   onClose,
   onConfirm,
 }: DeleteCategoryModalProps) {
+  const busyRef = useRef(false);
+
+  const handleBusyChange = useCallback((busy: boolean) => {
+    busyRef.current = busy;
+  }, []);
+
+  const handleRequestClose = useCallback(() => {
+    if (!busyRef.current) {
+      onClose();
+    }
+  }, [onClose]);
+
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onClose}
+      onRequestClose={handleRequestClose}
     >
       {visible && category && (
         <DeleteCategoryContent
@@ -231,6 +250,7 @@ export function DeleteCategoryModal({
           category={category}
           onClose={onClose}
           onConfirm={onConfirm}
+          onBusyChange={handleBusyChange}
         />
       )}
     </Modal>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -55,6 +55,7 @@ interface CategoryFormContentProps {
   existingCategories: Category[];
   onClose: () => void;
   onSubmit: (payload: CategoryPayload) => Promise<void>;
+  onBusyChange: (busy: boolean) => void;
 }
 
 function CategoryFormContent({
@@ -64,6 +65,7 @@ function CategoryFormContent({
   existingCategories,
   onClose,
   onSubmit,
+  onBusyChange,
 }: CategoryFormContentProps) {
   const isEditing = category !== null;
 
@@ -74,6 +76,11 @@ function CategoryFormContent({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [nameFocused, setNameFocused] = useState(false);
+
+  useEffect(() => {
+    onBusyChange(isSubmitting);
+    return () => onBusyChange(false);
+  }, [isSubmitting, onBusyChange]);
 
   function handleChange<K extends keyof CategoryFormValues>(
     field: K,
@@ -438,12 +445,24 @@ export function CategoryFormModal({
   onClose,
   onSubmit,
 }: CategoryFormModalProps) {
+  const busyRef = useRef(false);
+
+  const handleBusyChange = useCallback((busy: boolean) => {
+    busyRef.current = busy;
+  }, []);
+
+  const handleRequestClose = useCallback(() => {
+    if (!busyRef.current) {
+      onClose();
+    }
+  }, [onClose]);
+
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onClose}
+      onRequestClose={handleRequestClose}
     >
       {visible && (
         <CategoryFormContent
@@ -454,6 +473,7 @@ export function CategoryFormModal({
           existingCategories={existingCategories}
           onClose={onClose}
           onSubmit={onSubmit}
+          onBusyChange={handleBusyChange}
         />
       )}
     </Modal>

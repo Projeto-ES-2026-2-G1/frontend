@@ -1,12 +1,18 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { Redirect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, FontFamily } from '@shared/constants';
+import { isLoggedIn } from '@features/auth';
 
 /**
  * Placeholder Mobile do checklist inicial de categorias (entrega dedicada em F4.7 / #53).
  */
 export function CategoryOnboardingScreenMobile() {
+  if (!isLoggedIn()) {
+    return <Redirect href="/login" />;
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>

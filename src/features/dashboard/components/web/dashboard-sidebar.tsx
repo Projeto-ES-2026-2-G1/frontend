@@ -22,7 +22,7 @@ import {
 
 interface MenuItem {
   /** Destino do item ("#" = ainda sem tela, como no site). */
-  href: '/dashboard' | '/empresas' | '/categorias' | '#';
+  href: '/dashboard' | '/empresas' | '/contas' | '/categorias' | '#';
   label: string;
   Icon: ComponentType<DashboardIconProps>;
 }
@@ -35,8 +35,7 @@ const MENU_ITEMS: MenuItem[] = [
   { href: '#', label: 'Despesas', Icon: ExpenseIcon },
   { href: '#', label: 'Fluxo de caixa', Icon: CashFlowIcon },
   { href: '/empresas', label: 'Empresas', Icon: CompanyIcon },
-  // TODO: criar a tela de Contas (F4.4).
-  { href: '#', label: 'Contas', Icon: AccountsIcon },
+  { href: '/contas', label: 'Contas', Icon: AccountsIcon },
   { href: '/categorias', label: 'Categorias', Icon: CategoriesIcon },
   { href: '#', label: 'Clientes', Icon: CustomersIcon },
   { href: '#', label: 'Relatórios', Icon: ReportIcon },
@@ -68,6 +67,12 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
     // Itens sem tela não navegam (o site também impedia esses links).
     if (item.href === '#') return;
     router.push(item.href);
+  }
+
+  function handleSignOut() {
+    logOut();
+    // Equivalente ao `location.href = 'login.html'` do menu.js.
+    router.replace('/login');
   }
 
   const menuItems = MENU_ITEMS.map(({ href, label, Icon }) => {
@@ -117,6 +122,17 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
       >
         <Text style={[styles.brand, styles.brandCompact]}>{BRAND}</Text>
         {navList}
+        <Pressable
+          style={({ pressed }) => [
+            styles.signOutCompact,
+            pressed && styles.navItemPressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Sair da conta"
+          onPress={handleSignOut}
+        >
+          <Text style={styles.signOutCompactText}>Sair</Text>
+        </Pressable>
       </ScrollView>
     );
   }
@@ -143,11 +159,8 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
         <Pressable
           style={styles.signOut}
           accessibilityRole="button"
-          onPress={() => {
-            logOut();
-            // Equivalente ao `location.href = 'login.html'` do menu.js.
-            router.replace('/login');
-          }}
+          accessibilityLabel="Sair da conta"
+          onPress={handleSignOut}
         >
           {({ pressed }) => (
             <Text style={[styles.signOutText, pressed && styles.signOutTextPressed]}>
@@ -283,5 +296,18 @@ const styles = StyleSheet.create({
   signOutTextPressed: {
     // Equivalente ao `.perfil__sair:hover`.
     textDecorationLine: 'underline',
+  },
+  signOutCompact: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  signOutCompactText: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 13,
+    color: BrandColors.white,
   },
 });

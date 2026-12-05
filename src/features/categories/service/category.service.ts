@@ -1,6 +1,13 @@
 import { isAxiosError } from 'axios';
 import { apiClient } from '@shared/api';
 import {
+  buildAuthApiUrl,
+  buildAuthHeaders,
+  getAuthApiBaseUrl,
+  getAuthToken,
+  getAuthUserId,
+} from '@features/auth/service/auth-session';
+import {
   buildDefaultStandardCategories,
   buildStandardCategoryKey,
   resolveDefaultStandardTransactionType,
@@ -76,18 +83,37 @@ export function isStandardCategoryImmutableError(
   return error instanceof StandardCategoryImmutableError;
 }
 
-function getApiBaseUrl(): string {
-  return process.env.EXPO_PUBLIC_API_URL?.trim() ?? '';
-}
-
 function getApiUserId(explicitUserId?: string): string | null {
-  const candidate = explicitUserId?.trim() || process.env.EXPO_PUBLIC_USER_ID?.trim() || '';
+  const candidate =
+    explicitUserId?.trim() ||
+    getAuthUserId() ||
+    process.env.EXPO_PUBLIC_USER_ID?.trim() ||
+    '';
   return candidate.length > 0 ? candidate : null;
 }
 
-function buildCategoriesEndpoint(userId?: string): string {
-  const resolvedUserId = getApiUserId(userId);
-  return resolvedUserId ? `/api/users/${resolvedUserId}/categories` : '/categories';
+async function resolveAuthenticatedApiCall(
+  method: string,
+  suffix = '',
+  explicitUserId?: string
+): Promise<{ url: string; headers: Record<string, string> } | null> {
+  const baseUrl = getAuthApiBaseUrl();
+  if (!baseUrl) {
+    return null;
+  }
+
+  const userId = getApiUserId(explicitUserId);
+  const token = getAuthToken();
+  if (!userId || !token) {
+    throw new Error('Sessão expirada ou não autenticada. Faça login novamente.');
+  }
+
+  const url = buildAuthApiUrl(
+    baseUrl,
+    `/api/users/${userId}/categories${suffix}`
+  );
+  const headers = await buildAuthHeaders(method, url, token);
+  return { url, headers };
 }
 
 function hasWebStorage(): boolean {
@@ -410,32 +436,48 @@ export async function listCategories(options?: {
   context?: CategoryContext;
   userId?: string;
 }): Promise<Category[]> {
-  const baseURL = getApiBaseUrl();
+  const baseUrl = getAuthApiBaseUrl();
   const meta = readTransactionTypesMeta();
 
-  if (baseURL) {
-    const endpoint = buildCategoriesEndpoint(options?.userId);
-
+  if (baseUrl) {
     if (options?.context) {
-      const response = await apiClient.get<unknown>(endpoint, {
-        baseURL,
-        params: { context: options.context },
-      });
-      return sortCategories(extractApiList(response.data, meta));
+      const api = await resolveAuthenticatedApiCall('GET', '', options?.userId);
+      if (api) {
+        const response = await apiClient.get<unknown>(api.url, {
+          headers: api.headers,
+          params: { context: options.context },
+        });
+        return sortCategories(extractApiList(response.data, meta));
+      }
+    } else {
+      const [companyApi, personalApi] = await Promise.all([
+        resolveAuthenticatedApiCall('GET', '', options?.userId),
+        resolveAuthenticatedApiCall('GET', '', options?.userId),
+      ]);
+
+      if (companyApi && personalApi) {
+        const [companyResponse, personalResponse] = await Promise.all([
+          apiClient.get<unknown>(companyApi.url, {
+            headers: companyApi.headers,
+            params: { context: 'COMPANY' },
+          }),
+          apiClient.get<unknown>(personalApi.url, {
+            headers: personalApi.headers,
+            params: { context: 'PERSONAL' },
+          }),
+        ]);
+
+        const combined = [
+          ...extractApiList(companyResponse.data, meta),
+          ...extractApiList(personalResponse.data, meta),
+        ];
+
+        const deduplicated = Array.from(
+          new Map(combined.map((item) => [item.id, item])).values()
+        );
+        return sortCategories(deduplicated);
+      }
     }
-
-    const [companyResponse, personalResponse] = await Promise.all([
-      apiClient.get<unknown>(endpoint, { baseURL, params: { context: 'COMPANY' } }),
-      apiClient.get<unknown>(endpoint, { baseURL, params: { context: 'PERSONAL' } }),
-    ]);
-
-    const combined = [
-      ...extractApiList(companyResponse.data, meta),
-      ...extractApiList(personalResponse.data, meta),
-    ];
-
-    const deduplicated = Array.from(new Map(combined.map((item) => [item.id, item])).values());
-    return sortCategories(deduplicated);
   }
 
   const allLocal = readLocalCategories();
@@ -453,17 +495,16 @@ export async function createCategory(
   options?: { userId?: string }
 ): Promise<Category> {
   const trimmedName = payload.name.trim();
-  const baseURL = getApiBaseUrl();
+  const api = await resolveAuthenticatedApiCall('POST', '', options?.userId);
 
-  if (baseURL) {
-    const endpoint = buildCategoriesEndpoint(options?.userId);
+  if (api) {
     const response = await apiClient.post<unknown>(
-      endpoint,
+      api.url,
       {
         name: trimmedName,
         context: payload.context,
       },
-      { baseURL }
+      { headers: api.headers }
     );
 
     const meta = readTransactionTypesMeta();
@@ -526,17 +567,20 @@ export async function updateCategory(
   options?: { userId?: string }
 ): Promise<Category> {
   const trimmedName = payload.name.trim();
-  const baseURL = getApiBaseUrl();
+  const api = await resolveAuthenticatedApiCall(
+    'PUT',
+    `/${categoryId}`,
+    options?.userId
+  );
 
-  if (baseURL) {
-    const endpoint = `${buildCategoriesEndpoint(options?.userId)}/${categoryId}`;
+  if (api) {
     const response = await apiClient.put<unknown>(
-      endpoint,
+      api.url,
       {
         name: trimmedName,
         context: payload.context,
       },
-      { baseURL }
+      { headers: api.headers }
     );
 
     const meta = readTransactionTypesMeta();
@@ -612,12 +656,15 @@ export async function deleteCategory(
     throw new CategoryHasTransactionsError(category.transactionsCount);
   }
 
-  const baseURL = getApiBaseUrl();
+  const api = await resolveAuthenticatedApiCall(
+    'DELETE',
+    `/${category.id}`,
+    options?.userId
+  );
 
-  if (baseURL) {
-    const endpoint = `${buildCategoriesEndpoint(options?.userId)}/${category.id}`;
+  if (api) {
     try {
-      await apiClient.delete(endpoint, { baseURL });
+      await apiClient.delete(api.url, { headers: api.headers });
       writeTransactionTypeMeta(category.id, null);
       return;
     } catch (error) {

@@ -58,14 +58,25 @@ function normalizeApiCompany(raw: unknown): Company | null {
     id: String(rawId),
     name: rawName.trim(),
     tradeName: normalizeOptionalString(
-      record.tradeName ?? record.trade_name ?? record.nomeFantasia ?? record.nome_fantasia
+      record.tradeName ??
+        record.trade_name ??
+        record.fantasyName ??
+        record.fantasy_name ??
+        record.nomeFantasia ??
+        record.nome_fantasia
     ),
     businessType: normalizeOptionalString(
       record.businessType ?? record.business_type ?? record.tipoNegocio ?? record.tipo_negocio
     ),
     cnpj: rawCnpj ? normalizeCnpjDigits(rawCnpj) : null,
     email: normalizeOptionalString(record.email ?? record.companyEmail ?? record.emailEmpresa),
-    isPrimary: Boolean(record.isPrimary ?? record.is_primary ?? record.principal),
+    isPrimary: Boolean(
+      record.isPrimary ??
+        record.is_primary ??
+        record.primaryCompany ??
+        record.primary_company ??
+        record.principal
+    ),
     createdAt: normalizeOptionalString(record.createdAt ?? record.created_at) ?? undefined,
     updatedAt: normalizeOptionalString(record.updatedAt ?? record.updated_at) ?? undefined,
   };
@@ -328,4 +339,35 @@ export async function setPrimaryCompany(id: string): Promise<Company[]> {
   }));
 
   return writeLocalCompanies(ensureSinglePrimary(updated, id));
+}
+
+/**
+ * Sincroniza a primeira empresa criada no cadastro inicial com o cache local
+ * de empresas e a define como empresa ativa padrão.
+ */
+export function syncInitialCompanyLocally(company: Company): Company[] {
+  const normalizedCompany: Company = {
+    ...company,
+    isPrimary: true,
+  };
+  const persisted = writeLocalCompanies([normalizedCompany]);
+  writeStoredActiveCompanyId(normalizedCompany.id);
+  return persisted;
+}
+
+/**
+ * Limpa o cache local de empresas e a empresa ativa selecionada (usado no logout).
+ */
+export function clearLocalCompaniesCache(): void {
+  memoryCompanies = DEFAULT_COMPANIES.map((company) => ({ ...company }));
+  memoryActiveCompanyId = null;
+
+  if (!hasWebStorage()) return;
+
+  try {
+    window.localStorage.removeItem(COMPANIES_STORAGE_KEY);
+    window.localStorage.removeItem(ACTIVE_COMPANY_STORAGE_KEY);
+  } catch {
+    // Ignora erro de storage.
+  }
 }
