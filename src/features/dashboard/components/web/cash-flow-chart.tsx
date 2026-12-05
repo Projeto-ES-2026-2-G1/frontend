@@ -1,19 +1,54 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { BrandColors, FontFamily } from '@shared';
+import { BrandColors, FontFamily, formatCurrency } from '@shared';
+import type { WebDashboardMonthlyFlowItem } from '../../service/dashboard.service';
 
-/** Meses exibidos no gráfico flutuante do site (dashboard.html). */
-const MONTHS = ['Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out'];
+const MONTH_LABELS = [
+  'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
+  'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
+];
 
-// Dados ainda zerados: o gráfico será preenchido com os dados reais
-// (TODO do dashboard.js sobre o cartão "Fluxo de caixa").
-const MONTHLY_BARS = MONTHS.map((label) => ({ label, receita: 0, despesa: 0 }));
+const MAX_BAR_HEIGHT = 124;
+
+function buildFallbackMonths(): WebDashboardMonthlyFlowItem[] {
+  const now = new Date();
+  return Array.from({ length: 6 }, (_, index) => {
+    const date = new Date(now.getFullYear(), now.getMonth() - (5 - index), 1);
+    const month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    return {
+      month,
+      label: MONTH_LABELS[date.getMonth()],
+      income: 0,
+      expense: 0,
+    };
+  });
+}
+
+export interface CashFlowChartProps {
+  data?: WebDashboardMonthlyFlowItem[];
+}
 
 /**
  * Cartão "Fluxo de caixa" (`.cartao` + `.grafico` no dashboard.css):
- * pares de barras por mês, ainda sem movimentações (altura mínima 3px).
+ * pares de barras por mês (altura mínima 3px quando zerado).
  */
-export function CashFlowChart() {
+export function CashFlowChart({ data }: CashFlowChartProps) {
+  const bars = useMemo(
+    () => (data && data.length > 0 ? data : buildFallbackMonths()),
+    [data]
+  );
+
+  const maxValue = useMemo(
+    () =>
+      bars.reduce(
+        (max, item) => Math.max(max, item.income, item.expense),
+        0
+      ),
+    [bars]
+  );
+
+  const hasAnyMovement = maxValue > 0;
+
   return (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
@@ -31,22 +66,53 @@ export function CashFlowChart() {
         </View>
       </View>
 
-      {/* role="img" do HTML original, com o mesmo aria-label */}
       <View
         accessibilityRole="image"
-        accessibilityLabel="Receitas e despesas dos últimos meses, ainda sem movimentações"
+        accessibilityLabel={
+          hasAnyMovement
+            ? 'Gráfico de receitas e despesas dos últimos 6 meses'
+            : 'Receitas e despesas dos últimos meses, ainda sem movimentações'
+        }
         style={styles.chart}
       >
-        {MONTHLY_BARS.map(({ label, receita, despesa }) => (
-          <View key={label} style={styles.month}>
-            <View style={styles.bars}>
-              {/* height var(--h, 0px) + min-height 3px do CSS */}
-              <View style={[styles.bar, styles.barRevenue, { height: Math.max(3, receita) }]} />
-              <View style={[styles.bar, styles.barExpense, { height: Math.max(3, despesa) }]} />
+        {bars.map(({ month, label, income, expense }) => {
+          const incomeHeight =
+            hasAnyMovement && income > 0
+              ? Math.max(6, Math.round((income / maxValue) * MAX_BAR_HEIGHT))
+              : 3;
+          const expenseHeight =
+            hasAnyMovement && expense > 0
+              ? Math.max(6, Math.round((expense / maxValue) * MAX_BAR_HEIGHT))
+              : 3;
+
+          return (
+            <View
+              key={month}
+              style={styles.month}
+              accessibilityLabel={`${label}: Receitas ${formatCurrency(income)}, Despesas ${formatCurrency(expense)}`}
+            >
+              <View style={styles.bars}>
+                <View
+                  style={[
+                    styles.bar,
+                    styles.barRevenue,
+                    income > 0 && styles.barActive,
+                    { height: incomeHeight },
+                  ]}
+                />
+                <View
+                  style={[
+                    styles.bar,
+                    styles.barExpense,
+                    expense > 0 && styles.barActive,
+                    { height: expenseHeight },
+                  ]}
+                />
+              </View>
+              <Text style={styles.monthLabel}>{label}</Text>
             </View>
-            <Text style={styles.monthLabel}>{label}</Text>
-          </View>
-        ))}
+          );
+        })}
       </View>
     </View>
   );
@@ -128,6 +194,9 @@ const styles = StyleSheet.create({
     opacity: 0.35,
     borderTopLeftRadius: 4,
     borderTopRightRadius: 4,
+  },
+  barActive: {
+    opacity: 1,
   },
   barRevenue: {
     backgroundColor: BrandColors.darkGreen,

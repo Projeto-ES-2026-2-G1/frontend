@@ -17,16 +17,27 @@ export interface DashboardHeaderProps {
   onChange: (value: FinancialContext) => void;
   /** ≤800px (media query do site): ações em 100% e busca esticada. */
   isCompact?: boolean;
+  searchQuery?: string;
+  onChangeSearch?: (value: string) => void;
+  onPressNewTransaction?: () => void;
 }
 
 /**
  * Cabeçalho do dashboard (`.topo` no dashboard.css): saudação, subtítulo
  * com o mês atual, seletor de contexto, busca e "Nova movimentação".
  */
-export function DashboardHeader({ context, onChange, isCompact = false }: DashboardHeaderProps) {
-  const [busca, setBusca] = useState('');
+export function DashboardHeader({
+  context,
+  onChange,
+  isCompact = false,
+  searchQuery,
+  onChangeSearch,
+  onPressNewTransaction,
+}: DashboardHeaderProps) {
+  const [localSearch, setLocalSearch] = useState('');
+  const effectiveSearch = searchQuery !== undefined ? searchQuery : localSearch;
+  const handleSearchChange = onChangeSearch ?? setLocalSearch;
 
-  // Equivalente a dashboard.js: "Resumo financeiro de outubro de 2026".
   const subtituloMes = `Resumo financeiro de ${formatMonthYear(new Date())}`;
 
   return (
@@ -46,15 +57,14 @@ export function DashboardHeader({ context, onChange, isCompact = false }: Dashbo
           placeholder="Buscar lançamentos"
           placeholderTextColor="rgba(91, 102, 96, 0.8)"
           accessibilityLabel="Buscar lançamentos"
-          value={busca}
-          onChangeText={setBusca}
+          value={effectiveSearch}
+          onChangeText={handleSearchChange}
         />
 
-        {/* TODO (do site): abrir o formulário de nova movimentação. */}
         <Pressable
           style={({ pressed }) => [styles.newTransaction, pressed && styles.buttonPressed]}
           accessibilityRole="button"
-          onPress={() => undefined}
+          onPress={() => onPressNewTransaction?.()}
         >
           <PlusIcon size={20} color={BrandColors.white} />
           <Text style={styles.newTransactionText}>Nova movimentação</Text>

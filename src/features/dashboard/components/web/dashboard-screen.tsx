@@ -9,6 +9,15 @@ import { useAccounts } from '@features/accounts/context';
 import { roundCurrency } from '@features/accounts/validation';
 import { isLoggedIn } from '@features/auth';
 import { useCompanies } from '@features/companies/context';
+import {
+  TransactionFormModal,
+  useTransactions,
+  type FinancialTransaction,
+  type TransactionContext,
+  type TransactionType,
+} from '@features/transactions';
+import { useWebDashboardMetrics } from '../../hooks/use-dashboard-data';
+import type { WebDashboardRecentItem } from '../../service/dashboard.service';
 import type { FinancialContext } from '../../types';
 import { CategoryBreakdown } from './category-breakdown';
 import { CashFlowChart } from './cash-flow-chart';
@@ -50,9 +59,17 @@ function DashboardLine({ split, first, second }: DashboardLineProps) {
 export function DashboardScreen() {
   const { columns, isCardsStacked, isMenuInline } = useResponsive();
   const { activeCompany } = useCompanies();
-  const { getAccountsByContext } = useAccounts();
+  const { accounts, getAccountsByContext } = useAccounts();
+  const { transactions } = useTransactions();
+
   const [context, setContext] = useState<FinancialContext>('todos');
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalDefaultType, setModalDefaultType] = useState<TransactionType>('EXPENSE');
+  const [editingTransaction, setEditingTransaction] =
+    useState<FinancialTransaction | null>(null);
 
   const visibleAccounts = useMemo(
     () =>
@@ -70,7 +87,22 @@ export function DashboardScreen() {
       : null;
   }, [selectedAccountId, visibleAccounts]);
 
-  const saldoAtual = useMemo(() => {
+  const apiContext = useMemo(
+    () =>
+      context === 'empresa'
+        ? 'COMPANY'
+        : context === 'pessoal'
+          ? 'PERSONAL'
+          : undefined,
+    [context]
+  );
+
+  const metricsQuery = useWebDashboardMetrics({
+    context: apiContext,
+    bankAccountId: effectiveAccountId,
+  });
+
+  const localAccountsBalance = useMemo(() => {
     if (effectiveAccountId) {
       const selected = visibleAccounts.find((account) => account.id === effectiveAccountId);
       return selected?.currentBalance ?? 0;
@@ -80,8 +112,74 @@ export function DashboardScreen() {
     );
   }, [effectiveAccountId, visibleAccounts]);
 
+  const saldoAtual = useMemo(() => {
+    if (!metricsQuery.data) {
+      return localAccountsBalance;
+    }
+    if (apiContext === 'COMPANY') {
+      return metricsQuery.data.balances.company;
+    }
+    if (apiContext === 'PERSONAL') {
+      return metricsQuery.data.balances.personal;
+    }
+    return metricsQuery.data.balances.total;
+  }, [apiContext, localAccountsBalance, metricsQuery.data]);
+
+  const fallbackRecentTransactions = useMemo<WebDashboardRecentItem[]>(() => {
+    return transactions
+      .filter((tx) => {
+        if (apiContext && tx.context !== apiContext) return false;
+        if (effectiveAccountId && tx.bankAccountId !== effectiveAccountId) return false;
+        return true;
+      })
+      .slice(0, 10)
+      .map((tx) => ({
+        id: tx.id,
+        type: tx.type,
+        date: tx.date,
+        description: tx.description,
+        category: tx.category,
+        context: tx.context,
+        amount: tx.amount,
+        bankAccountId: tx.bankAccountId,
+      }));
+  }, [apiContext, effectiveAccountId, transactions]);
+
+  const recentTransactions =
+    metricsQuery.data?.recentTransactions ?? fallbackRecentTransactions;
+
   if (!isLoggedIn()) {
     return <Redirect href="/login" />;
+  }
+
+  const defaultModalContext: TransactionContext =
+    context === 'pessoal' ? 'PERSONAL' : 'COMPANY';
+
+  function openNewTransaction(type: TransactionType) {
+    setEditingTransaction(null);
+    setModalDefaultType(type);
+    setModalVisible(true);
+  }
+
+  function handleSelectRecent(recent: WebDashboardRecentItem) {
+    const full = transactions.find(
+      (tx) => tx.id === recent.id && tx.type === recent.type
+    );
+    setEditingTransaction(
+      full ?? {
+        id: recent.id,
+        type: recent.type,
+        amount: recent.amount,
+        date: recent.date,
+        description: recent.description,
+        category: recent.category,
+        categoryType: 'STANDARD',
+        context: recent.context,
+        bankAccountId: recent.bankAccountId,
+        paymentMethod: null,
+      }
+    );
+    setModalVisible(true);
   }
 
   const selectedAccount = effectiveAccountId
@@ -109,18 +207,38 @@ export function DashboardScreen() {
           ]}
           showsVerticalScrollIndicator
         >
-          <DashboardHeader context={context} onChange={setContext} isCompact={isMenuInline} />
+          <DashboardHeader
+            context={context}
+            onChange={setContext}
+            isCompact={isMenuInline}
+            searchQuery={searchQuery}
+            onChangeSearch={setSearchQuery}
+            onPressNewTransaction={() => openNewTransaction('EXPENSE')}
+          />
 
           <FinancialIndicators
             saldoNote={saldoNote}
             saldoAtual={saldoAtual}
+            receitas={metricsQuery.data?.summary.income ?? 0}
+            despesas={metricsQuery.data?.summary.expense ?? 0}
+            resultado={metricsQuery.data?.summary.result ?? 0}
+            retiradas={metricsQuery.data?.withdrawals.total ?? 0}
+            retiradasCount={metricsQuery.data?.withdrawals.count ?? 0}
             onPressSaldo={() => router.push('/contas')}
             columns={columns}
           />
 
-          <DashboardLine split={!isCardsStacked} first={<CashFlowChart />} second={<UpcomingDues />} />
+          <DashboardLine
+            split={!isCardsStacked}
+            first={<CashFlowChart data={metricsQuery.data?.cashFlow} />}
+            second={<UpcomingDues />}
+          />
 
-          <QuickShortcuts columns={columns} />
+          <QuickShortcuts
+            columns={columns}
+            onPressNewIncome={() => openNewTransaction('INCOME')}
+            onPressNewExpense={() => openNewTransaction('EXPENSE')}
+          />
 
           <DashboardLine
             split={!isCardsStacked}
@@ -131,12 +249,28 @@ export function DashboardScreen() {
                 onChangeAccountId={setSelectedAccountId}
                 context={context}
                 companyId={context === 'empresa' ? activeCompany?.id ?? null : null}
+                transactions={recentTransactions}
+                searchQuery={searchQuery}
+                onSelectTransaction={handleSelectRecent}
               />
             }
-            second={<CategoryBreakdown />}
+            second={<CategoryBreakdown items={metricsQuery.data?.categories} />}
           />
         </ScrollView>
       </View>
+
+      <TransactionFormModal
+        visible={modalVisible}
+        transaction={editingTransaction}
+        defaultType={modalDefaultType}
+        defaultContext={defaultModalContext}
+        defaultBankAccountId={effectiveAccountId}
+        accounts={accounts}
+        onClose={() => {
+          setModalVisible(false);
+          setEditingTransaction(null);
+        }}
+      />
     </SafeAreaView>
   );
 }

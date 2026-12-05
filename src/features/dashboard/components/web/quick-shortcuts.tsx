@@ -12,34 +12,50 @@ import {
   type DashboardIconProps,
 } from './icons';
 
+type ShortcutKey = 'income' | 'expense' | 'charge' | 'report';
+
 interface Shortcut {
+  key: ShortcutKey;
   label: string;
   Icon: ComponentType<DashboardIconProps>;
-  href?: '/contas';
 }
 
 const SHORTCUTS: Shortcut[] = [
-  { label: 'Nova receita', Icon: PlusIcon },
-  { label: 'Nova despesa', Icon: MinusIcon },
-  { label: 'Emitir cobrança', Icon: ReportIcon },
-  { label: 'Gerar relatório', Icon: BarChartIcon },
+  { key: 'income', label: 'Nova receita', Icon: PlusIcon },
+  { key: 'expense', label: 'Nova despesa', Icon: MinusIcon },
+  { key: 'charge', label: 'Emitir cobrança', Icon: ReportIcon },
+  { key: 'report', label: 'Gerar relatório', Icon: BarChartIcon },
 ];
 
 export interface QuickShortcutsProps {
   /** Colunas por linha do resumo (3 ≥ 1100px, 2 > 800px, 1 ≤ 800px). */
   columns: 1 | 2 | 3;
+  onPressNewIncome?: () => void;
+  onPressNewExpense?: () => void;
 }
 
 /**
  * Seção "Atalhos rápidos" do dashboard (`.atalhos` no dashboard.css).
  */
-export function QuickShortcuts({ columns }: QuickShortcutsProps) {
+export function QuickShortcuts({
+  columns,
+  onPressNewIncome,
+  onPressNewExpense,
+}: QuickShortcutsProps) {
   // O site usa 4 colunas no desktop (e menos nas telas pequenas).
   const perRow = columns === 3 ? 4 : columns;
 
   const rows: Shortcut[][] = [];
   for (let index = 0; index < SHORTCUTS.length; index += perRow) {
     rows.push(SHORTCUTS.slice(index, index + perRow));
+  }
+
+  function handlePressShortcut(key: ShortcutKey) {
+    if (key === 'income') {
+      onPressNewIncome?.();
+    } else if (key === 'expense') {
+      onPressNewExpense?.();
+    }
   }
 
   return (
@@ -64,19 +80,15 @@ export function QuickShortcuts({ columns }: QuickShortcutsProps) {
       <View style={styles.grid}>
         {rows.map((row) => (
           <View key={row.map(({ label }) => label).join('|')} style={styles.row}>
-            {row.map(({ label, Icon, href }) => (
+            {row.map(({ key, label, Icon }) => (
               <Pressable
-                key={label}
+                key={key}
                 style={({ pressed }) => [
                   styles.shortcut,
                   pressed && styles.shortcutPressed,
                 ]}
                 accessibilityRole="button"
-                onPress={() => {
-                  if (href) {
-                    router.push(href);
-                  }
-                }}
+                onPress={() => handlePressShortcut(key)}
               >
                 <View style={styles.iconTile}>
                   <Icon size={22} color={BrandColors.darkGreen} />

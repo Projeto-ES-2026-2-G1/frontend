@@ -34,6 +34,8 @@ export interface CategorySelectorProps {
   placeholder?: string;
   error?: string;
   disabled?: boolean;
+  /** Permite exibir categorias ativas do contexto quando o recorte por tipo estiver vazio (ex.: Receita Pessoal). */
+  fallbackToContextCategories?: boolean;
   /** Atalho opcional para abrir a criação de nova categoria diretamente do seletor (#50). */
   onRequestCreateCategory?: () => void;
 }
@@ -52,12 +54,13 @@ export function CategorySelector({
   placeholder = 'Selecione uma categoria',
   error,
   disabled = false,
+  fallbackToContextCategories = true,
   onRequestCreateCategory,
 }: CategorySelectorProps) {
   const { getSelectableCategories, categories } = useCategories();
   const [open, setOpen] = useState(false);
 
-  const options = useMemo(
+  const directOptions = useMemo(
     () =>
       getSelectableCategories({
         context,
@@ -66,13 +69,41 @@ export function CategorySelector({
     [getSelectableCategories, context, transactionType]
   );
 
-  const selectedCategory = useMemo(
+  const fallbackOptions = useMemo(
     () =>
+      fallbackToContextCategories && transactionType && directOptions.length === 0
+        ? getSelectableCategories({
+            context,
+            transactionType: 'ALL',
+          })
+        : [],
+    [
+      fallbackToContextCategories,
+      transactionType,
+      directOptions.length,
+      getSelectableCategories,
+      context,
+    ]
+  );
+
+  const isContextFallback = fallbackOptions.length > 0;
+  const options = isContextFallback ? fallbackOptions : directOptions;
+
+  const selectedCategory = useMemo(() => {
+    if (!value) return null;
+    const normalized = value.trim().toLowerCase();
+    return (
       options.find((item) => item.id === value) ??
       categories.find((item) => item.id === value) ??
-      null,
-    [options, categories, value]
-  );
+      options.find((item) => item.name.trim().toLowerCase() === normalized) ??
+      categories.find(
+        (item) =>
+          item.context === context &&
+          item.name.trim().toLowerCase() === normalized
+      ) ??
+      null
+    );
+  }, [options, categories, context, value]);
 
   function handleSelect(category: Category) {
     onChange(category.id, category);
@@ -137,6 +168,16 @@ export function CategorySelector({
                   ? ` · ${getCategoryTransactionTypeLabel(transactionType)}`
                   : ''}
               </Text>
+              {isContextFallback && (
+                <Text style={styles.fallbackNotice}>
+                  Nenhuma categoria específica para{' '}
+                  {transactionType
+                    ? getCategoryTransactionTypeLabel(transactionType).toLowerCase()
+                    : 'este tipo'}{' '}
+                  neste contexto; exibindo categorias ativas de{' '}
+                  {getCategoryContextLabel(context)}.
+                </Text>
+              )}
             </View>
 
             <ScrollView
@@ -293,6 +334,17 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.body,
     fontSize: 13,
     color: BrandColors.textSoft,
+  },
+  fallbackNotice: {
+    marginTop: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    backgroundColor: '#F3FAF1',
+    fontFamily: FontFamily.body,
+    fontSize: 12,
+    lineHeight: 16,
+    color: BrandColors.darkGreen,
   },
   list: {
     flexShrink: 1,
