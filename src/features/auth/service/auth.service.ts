@@ -1,6 +1,10 @@
 import { isAxiosError } from 'axios';
 import { apiClient, queryClient } from '@shared/api';
 import {
+  clearLocalAccountsCache,
+  ensureDefaultAccounts as ensureDefaultBankAccounts,
+} from '@features/accounts/service';
+import {
   clearLocalCompaniesCache,
   syncInitialCompanyLocally,
 } from '@features/companies/service';
@@ -88,6 +92,7 @@ function createLocalUuid(): string {
  */
 export function clearAuthSession(): void {
   clearLocalCompaniesCache();
+  clearLocalAccountsCache();
   removeAuthSessionStorage();
   queryClient.clear();
 }
@@ -570,15 +575,21 @@ export function isAuthApiConfigured(): boolean {
 
 /**
  * Garante que o usuário possua ao menos uma conta bancária padrão em cada contexto
- * (`PERSONAL` e `COMPANY`) via `/api/users/{userId}/bank-accounts`.
- * Projetado para execução em segundo plano após login e cadastro inicial.
+ * (`PERSONAL` e `COMPANY`), delegando à camada unificada de contas quando nenhum
+ * adaptador customizado estiver ativo.
  */
-export async function ensureDefaultAccounts(
-  userId: string
-): Promise<DefaultBankAccount[]> {
+async function ensureUserDefaultAccounts(userId: string): Promise<void> {
+  if (!customAdapter) {
+    await ensureDefaultBankAccounts(userId);
+    void queryClient.invalidateQueries({ queryKey: ['accounts'] });
+    return;
+  }
+
+  const adapter = customAdapter;
   const existingPromise = inFlightDefaultAccounts.get(userId);
   if (existingPromise) {
-    return existingPromise;
+    await existingPromise;
+    return;
   }
 
   const task = (async () => {
@@ -587,7 +598,6 @@ export async function ensureDefaultAccounts(
       return [];
     }
 
-    const adapter = resolveAuthAdapter();
     const accounts = await adapter.listBankAccounts(userId, token);
     const hasPersonal = accounts.some(
       (account) => account.context === 'PERSONAL'
@@ -626,13 +636,14 @@ export async function ensureDefaultAccounts(
   });
 
   inFlightDefaultAccounts.set(userId, task);
-  return task;
+  await task;
+  void queryClient.invalidateQueries({ queryKey: ['accounts'] });
 }
 
 /**
  * Autentica o usuário via `POST /api/auth/login`, consulta `GET /api/auth/me`
  * para recuperar `userId` e perfil, persiste a sessão localmente e dispara
- * `ensureDefaultAccounts(userId)` em segundo plano.
+ * a criação das contas padrão em segundo plano.
  */
 export async function authenticateWithCredentials(
   credentials: LoginRequestPayload
@@ -656,7 +667,7 @@ export async function authenticateWithCredentials(
     };
 
     saveAuthSession(session);
-    void ensureDefaultAccounts(user.id).catch(() => {});
+    void ensureUserDefaultAccounts(user.id).catch(() => {});
 
     return session;
   } catch (error) {
@@ -788,7 +799,7 @@ export async function registerWithInitialCompany(
   );
 
   saveAuthSession(session);
-  void ensureDefaultAccounts(session.userId).catch(() => {});
+  void ensureUserDefaultAccounts(session.userId).catch(() => {});
 
   return { session, company };
 }
