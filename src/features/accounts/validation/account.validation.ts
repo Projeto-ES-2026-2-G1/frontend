@@ -80,8 +80,13 @@ export function parseCurrencyInput(rawValue: string): number | null {
       );
       if (!validGrouping) return null;
       normalized = parts.join('');
-    } else if (parts[1].length === 3 && parts[0].length <= 3 && parts[0].length >= 1) {
-      // Ex.: "1.500" no padrão brasileiro representa milhar; "1.50" representa decimal.
+    } else if (
+      parts[1].length === 3 &&
+      parts[0].length <= 3 &&
+      parts[0].length >= 1 &&
+      !/^0+$/.test(parts[0])
+    ) {
+      // Ex.: "1.500" no padrão brasileiro representa milhar; "0.500" e "1.50" representam decimal.
       normalized = `${parts[0]}${parts[1]}`;
     } else {
       normalized = unsigned;

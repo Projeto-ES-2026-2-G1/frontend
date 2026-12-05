@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -26,6 +26,7 @@ interface DeleteAccountContentProps {
   contextLabel: string;
   onClose: () => void;
   onConfirm: (account: BankAccount) => Promise<void>;
+  onBusyChange: (busy: boolean) => void;
 }
 
 function DeleteAccountContent({
@@ -33,10 +34,16 @@ function DeleteAccountContent({
   contextLabel,
   onClose,
   onConfirm,
+  onBusyChange,
 }: DeleteAccountContentProps) {
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [blockedByApi, setBlockedByApi] = useState(false);
+
+  useEffect(() => {
+    onBusyChange(isDeleting);
+    return () => onBusyChange(false);
+  }, [isDeleting, onBusyChange]);
 
   const isBlocked = accountHasLinkedTransactions(account) || blockedByApi;
 
@@ -209,8 +216,25 @@ export function DeleteAccountModal({
   onClose,
   onConfirm,
 }: DeleteAccountModalProps) {
+  const busyRef = useRef(false);
+
+  const handleBusyChange = useCallback((busy: boolean) => {
+    busyRef.current = busy;
+  }, []);
+
+  const handleRequestClose = useCallback(() => {
+    if (!busyRef.current) {
+      onClose();
+    }
+  }, [onClose]);
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={handleRequestClose}
+    >
       {visible && account && (
         <DeleteAccountContent
           key={account.id}
@@ -218,6 +242,7 @@ export function DeleteAccountModal({
           contextLabel={contextLabel}
           onClose={onClose}
           onConfirm={onConfirm}
+          onBusyChange={handleBusyChange}
         />
       )}
     </Modal>

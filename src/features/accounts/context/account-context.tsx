@@ -6,6 +6,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuthUserId } from '@features/auth';
 import type {
   AccountContext,
   AccountContextFilter,
@@ -56,10 +57,18 @@ export interface AccountProviderProps {
  */
 export function AccountProvider({ children }: AccountProviderProps) {
   const queryClient = useQueryClient();
+  const authUserId = useAuthUserId();
+  const resolvedUserId = authUserId ?? undefined;
+
+  const accountsQueryKey = useMemo(
+    () => [...ACCOUNTS_QUERY_KEY, authUserId ?? 'anonymous'] as const,
+    [authUserId]
+  );
 
   const accountsQuery = useQuery({
-    queryKey: ACCOUNTS_QUERY_KEY,
-    queryFn: () => listAccounts(),
+    queryKey: accountsQueryKey,
+    queryFn: () => listAccounts(resolvedUserId),
+    enabled: Boolean(authUserId),
   });
 
   const accounts = useMemo(() => accountsQuery.data ?? [], [accountsQuery.data]);
@@ -121,33 +130,35 @@ export function AccountProvider({ children }: AccountProviderProps) {
   );
 
   const createMutation = useMutation({
-    mutationFn: (payload: BankAccountPayload) => createAccountRequest(payload),
+    mutationFn: (payload: BankAccountPayload) =>
+      createAccountRequest(payload, resolvedUserId),
     onSuccess: async () => {
-      const refreshed = await listAccounts();
-      queryClient.setQueryData(ACCOUNTS_QUERY_KEY, refreshed);
+      const refreshed = await listAccounts(resolvedUserId);
+      queryClient.setQueryData(accountsQueryKey, refreshed);
     },
   });
 
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: BankAccountPayload }) =>
-      updateAccountRequest(id, payload),
+      updateAccountRequest(id, payload, resolvedUserId),
     onSuccess: async () => {
-      const refreshed = await listAccounts();
-      queryClient.setQueryData(ACCOUNTS_QUERY_KEY, refreshed);
+      const refreshed = await listAccounts(resolvedUserId);
+      queryClient.setQueryData(accountsQueryKey, refreshed);
     },
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteAccountRequest(id),
+    mutationFn: (id: string) => deleteAccountRequest(id, resolvedUserId),
     onSuccess: async () => {
-      const refreshed = await listAccounts();
-      queryClient.setQueryData(ACCOUNTS_QUERY_KEY, refreshed);
+      const refreshed = await listAccounts(resolvedUserId);
+      queryClient.setQueryData(accountsQueryKey, refreshed);
     },
   });
 
   const reloadAccounts = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: ACCOUNTS_QUERY_KEY });
-  }, [queryClient]);
+    if (!authUserId) return;
+    await queryClient.invalidateQueries({ queryKey: accountsQueryKey });
+  }, [accountsQueryKey, authUserId, queryClient]);
 
   const createAccount = useCallback(
     (payload: BankAccountPayload) => createMutation.mutateAsync(payload),

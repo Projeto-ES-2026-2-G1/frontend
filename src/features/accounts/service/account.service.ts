@@ -1,9 +1,17 @@
 import { isAxiosError } from 'axios';
 import { apiClient } from '@shared/api';
+import {
+  buildAuthApiUrl,
+  buildAuthHeaders,
+  getAuthApiBaseUrl,
+  getAuthToken,
+  getAuthUserId,
+} from '@features/auth/service/auth-session';
 import type { AccountContext, BankAccount, BankAccountPayload } from '../types';
 import { accountHasLinkedTransactions, roundCurrency } from '../validation';
 
 const ACCOUNTS_STORAGE_KEY = 'simplimei:accounts:v1';
+const DEFAULT_FINANCIAL_INSTITUTION = 'Carteira padrão';
 
 const DEFAULT_ACCOUNTS: BankAccount[] = [
   {
@@ -15,7 +23,7 @@ const DEFAULT_ACCOUNTS: BankAccount[] = [
     initialBalance: 0,
     currentBalance: 0,
     context: 'COMPANY',
-    companyId: 'company-principal-1',
+    companyId: null,
     transactionsCount: 0,
     hasTransactions: false,
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -39,6 +47,10 @@ const DEFAULT_ACCOUNTS: BankAccount[] = [
 ];
 
 let memoryAccounts: BankAccount[] = DEFAULT_ACCOUNTS.map((account) => ({ ...account }));
+const inFlightDefaultAccounts = new Map<
+  string,
+  Promise<{ personal: BankAccount; company: BankAccount; accounts: BankAccount[] }>
+>();
 
 /**
  * Erro de domínio lançado ao tentar excluir uma conta que possui lançamentos vinculados.
@@ -68,18 +80,52 @@ export function isAccountHasTransactionsError(
   return error instanceof AccountHasTransactionsError;
 }
 
-function getApiBaseUrl(): string {
-  return process.env.EXPO_PUBLIC_API_URL?.trim() ?? '';
-}
-
 function getApiUserId(explicitUserId?: string): string | null {
-  const candidate = explicitUserId?.trim() || process.env.EXPO_PUBLIC_USER_ID?.trim() || '';
+  const candidate =
+    explicitUserId?.trim() ||
+    getAuthUserId() ||
+    process.env.EXPO_PUBLIC_USER_ID?.trim() ||
+    '';
   return candidate.length > 0 ? candidate : null;
 }
 
-function buildAccountsEndpoint(userId?: string): string {
-  const resolvedUserId = getApiUserId(userId);
-  return resolvedUserId ? `/api/users/${resolvedUserId}/bank-accounts` : '/bank-accounts';
+async function resolveAuthenticatedApiCall(
+  method: string,
+  suffix = '',
+  explicitUserId?: string
+): Promise<{ url: string; headers: Record<string, string> } | null> {
+  const baseUrl = getAuthApiBaseUrl();
+  if (!baseUrl) {
+    return null;
+  }
+
+  const userId = getApiUserId(explicitUserId);
+  const token = getAuthToken();
+  if (!userId || !token) {
+    throw new Error('Sessão expirada ou não autenticada. Faça login novamente.');
+  }
+
+  const url = buildAuthApiUrl(
+    baseUrl,
+    `/api/users/${userId}/bank-accounts${suffix}`
+  );
+  const headers = await buildAuthHeaders(method, url, token);
+  return { url, headers };
+}
+
+/**
+ * Limpa o cache local de contas financeiras (usado no logout).
+ */
+export function clearLocalAccountsCache(): void {
+  memoryAccounts = DEFAULT_ACCOUNTS.map((account) => ({ ...account }));
+
+  if (!hasWebStorage()) return;
+
+  try {
+    window.localStorage.removeItem(ACCOUNTS_STORAGE_KEY);
+  } catch {
+    // Ignora erro de storage.
+  }
 }
 
 function hasWebStorage(): boolean {
@@ -323,7 +369,8 @@ export function getAccountErrorMessage(error: unknown): string {
 function buildApiRequestBody(payload: BankAccountPayload) {
   return {
     name: payload.name.trim(),
-    financialInstitution: payload.financialInstitution?.trim() || null,
+    financialInstitution:
+      payload.financialInstitution?.trim() || DEFAULT_FINANCIAL_INSTITUTION,
     initialBalance: roundCurrency(payload.initialBalance),
     context: payload.context,
     companyId: payload.context === 'COMPANY' ? payload.companyId ?? null : null,
@@ -338,9 +385,9 @@ function buildApiRequestBody(payload: BankAccountPayload) {
  * `EXPO_PUBLIC_API_URL` está configurada e usa persistência local no modo offline/web.
  */
 export async function listAccounts(userId?: string): Promise<BankAccount[]> {
-  const baseURL = getApiBaseUrl();
-  if (baseURL) {
-    const response = await apiClient.get<unknown>(buildAccountsEndpoint(userId), { baseURL });
+  const api = await resolveAuthenticatedApiCall('GET', '', userId);
+  if (api) {
+    const response = await apiClient.get<unknown>(api.url, { headers: api.headers });
     return extractApiList(response.data);
   }
 
@@ -353,43 +400,56 @@ export async function listAccounts(userId?: string): Promise<BankAccount[]> {
  */
 export async function ensureDefaultAccounts(
   userId?: string,
-  defaultCompanyId: string | null = 'company-principal-1'
+  defaultCompanyId: string | null = null
 ): Promise<{ personal: BankAccount; company: BankAccount; accounts: BankAccount[] }> {
-  const existing = await listAccounts(userId);
-  let personal = existing.find((account) => account.context === 'PERSONAL');
-  let company = existing.find((account) => account.context === 'COMPANY');
-
-  if (!personal) {
-    personal = await createAccount(
-      {
-        name: 'Conta pessoal principal',
-        initialBalance: 0,
-        context: 'PERSONAL',
-        financialInstitution: null,
-        agency: null,
-        accountNumber: null,
-      },
-      userId
-    );
+  const flightKey = userId?.trim() || getAuthUserId() || '__local__';
+  const existingPromise = inFlightDefaultAccounts.get(flightKey);
+  if (existingPromise) {
+    return existingPromise;
   }
 
-  if (!company) {
-    company = await createAccount(
-      {
-        name: 'Conta empresarial principal',
-        initialBalance: 0,
-        context: 'COMPANY',
-        companyId: defaultCompanyId,
-        financialInstitution: null,
-        agency: null,
-        accountNumber: null,
-      },
-      userId
-    );
-  }
+  const task = (async () => {
+    const existing = await listAccounts(userId);
+    let personal = existing.find((account) => account.context === 'PERSONAL');
+    let company = existing.find((account) => account.context === 'COMPANY');
 
-  const accounts = await listAccounts(userId);
-  return { personal, company, accounts };
+    if (!personal) {
+      personal = await createAccount(
+        {
+          name: 'Conta pessoal principal',
+          initialBalance: 0,
+          context: 'PERSONAL',
+          financialInstitution: DEFAULT_FINANCIAL_INSTITUTION,
+          agency: null,
+          accountNumber: null,
+        },
+        userId
+      );
+    }
+
+    if (!company) {
+      company = await createAccount(
+        {
+          name: 'Conta empresarial principal',
+          initialBalance: 0,
+          context: 'COMPANY',
+          companyId: defaultCompanyId,
+          financialInstitution: DEFAULT_FINANCIAL_INSTITUTION,
+          agency: null,
+          accountNumber: null,
+        },
+        userId
+      );
+    }
+
+    const accounts = await listAccounts(userId);
+    return { personal, company, accounts };
+  })().finally(() => {
+    inFlightDefaultAccounts.delete(flightKey);
+  });
+
+  inFlightDefaultAccounts.set(flightKey, task);
+  return task;
 }
 
 /**
@@ -399,12 +459,12 @@ export async function createAccount(
   payload: BankAccountPayload,
   userId?: string
 ): Promise<BankAccount> {
-  const baseURL = getApiBaseUrl();
-  if (baseURL) {
+  const api = await resolveAuthenticatedApiCall('POST', '', userId);
+  if (api) {
     const response = await apiClient.post<unknown>(
-      buildAccountsEndpoint(userId),
+      api.url,
       buildApiRequestBody(payload),
-      { baseURL }
+      { headers: api.headers }
     );
     const created = normalizeApiAccount(response.data);
     if (!created) {
@@ -448,12 +508,12 @@ export async function updateAccount(
   payload: BankAccountPayload,
   userId?: string
 ): Promise<BankAccount> {
-  const baseURL = getApiBaseUrl();
-  if (baseURL) {
+  const api = await resolveAuthenticatedApiCall('PUT', `/${id}`, userId);
+  if (api) {
     const response = await apiClient.put<unknown>(
-      `${buildAccountsEndpoint(userId)}/${id}`,
+      api.url,
       buildApiRequestBody(payload),
-      { baseURL }
+      { headers: api.headers }
     );
     const updated = normalizeApiAccount(response.data);
     if (!updated) {
@@ -499,10 +559,10 @@ export async function updateAccount(
  * Bloqueia a exclusão com `AccountHasTransactionsError` caso existam lançamentos vinculados.
  */
 export async function deleteAccount(id: string, userId?: string): Promise<void> {
-  const baseURL = getApiBaseUrl();
-  if (baseURL) {
+  const api = await resolveAuthenticatedApiCall('DELETE', `/${id}`, userId);
+  if (api) {
     try {
-      await apiClient.delete(`${buildAccountsEndpoint(userId)}/${id}`, { baseURL });
+      await apiClient.delete(api.url, { headers: api.headers });
       return;
     } catch (error) {
       if (isAxiosError(error)) {

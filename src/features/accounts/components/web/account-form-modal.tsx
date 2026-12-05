@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -45,6 +45,7 @@ interface AccountFormContentProps {
   defaultCompanyId: string | null;
   onClose: () => void;
   onSubmit: (payload: BankAccountPayload) => Promise<void>;
+  onBusyChange: (busy: boolean) => void;
 }
 
 function AccountFormContent({
@@ -53,6 +54,7 @@ function AccountFormContent({
   defaultCompanyId,
   onClose,
   onSubmit,
+  onBusyChange,
 }: AccountFormContentProps) {
   const isEditing = account !== null;
   const fallbackCompanyId = defaultCompanyId ?? companies[0]?.id ?? null;
@@ -64,6 +66,11 @@ function AccountFormContent({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [focusedField, setFocusedField] = useState<keyof BankAccountFormValues | null>(null);
+
+  useEffect(() => {
+    onBusyChange(isSubmitting);
+    return () => onBusyChange(false);
+  }, [isSubmitting, onBusyChange]);
 
   function handleChange<K extends keyof BankAccountFormValues>(
     field: K,
@@ -513,8 +520,25 @@ export function AccountFormModal({
   onClose,
   onSubmit,
 }: AccountFormModalProps) {
+  const busyRef = useRef(false);
+
+  const handleBusyChange = useCallback((busy: boolean) => {
+    busyRef.current = busy;
+  }, []);
+
+  const handleRequestClose = useCallback(() => {
+    if (!busyRef.current) {
+      onClose();
+    }
+  }, [onClose]);
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={handleRequestClose}
+    >
       {visible && (
         <AccountFormContent
           key={account?.id ?? 'new-account'}
@@ -523,6 +547,7 @@ export function AccountFormModal({
           defaultCompanyId={defaultCompanyId}
           onClose={onClose}
           onSubmit={onSubmit}
+          onBusyChange={handleBusyChange}
         />
       )}
     </Modal>
