@@ -11,6 +11,7 @@ import { isLoggedIn } from '@features/auth';
 import { useCompanies } from '@features/companies/context';
 import {
   TransactionFormModal,
+  TransferFormModal,
   useTransactions,
   type FinancialTransaction,
   type TransactionContext,
@@ -67,6 +68,7 @@ export function DashboardScreen() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [modalVisible, setModalVisible] = useState(false);
+  const [transferModalVisible, setTransferModalVisible] = useState(false);
   const [modalDefaultType, setModalDefaultType] = useState<TransactionType>('EXPENSE');
   const [editingTransaction, setEditingTransaction] =
     useState<FinancialTransaction | null>(null);
@@ -225,6 +227,7 @@ export function DashboardScreen() {
             retiradas={metricsQuery.data?.withdrawals.total ?? 0}
             retiradasCount={metricsQuery.data?.withdrawals.count ?? 0}
             onPressSaldo={() => router.push('/contas')}
+            onPressRetiradas={() => setTransferModalVisible(true)}
             columns={columns}
           />
 
@@ -238,6 +241,8 @@ export function DashboardScreen() {
             columns={columns}
             onPressNewIncome={() => openNewTransaction('INCOME')}
             onPressNewExpense={() => openNewTransaction('EXPENSE')}
+            onPressNewTransfer={() => setTransferModalVisible(true)}
+            onPressCashFlow={() => router.push('/fluxo-de-caixa')}
           />
 
           <DashboardLine
@@ -271,6 +276,13 @@ export function DashboardScreen() {
           setModalVisible(false);
           setEditingTransaction(null);
         }}
+      />
+
+      <TransferFormModal
+        visible={transferModalVisible}
+        defaultDirection="COMPANY_TO_PERSONAL"
+        accounts={accounts}
+        onClose={() => setTransferModalVisible(false)}
       />
     </SafeAreaView>
   );

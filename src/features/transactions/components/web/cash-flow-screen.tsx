@@ -32,13 +32,20 @@ import type {
 import { ActiveCompanySelector } from '@features/companies/components/web/active-company-selector';
 import { useCompanies } from '@features/companies/context';
 import { DashboardSidebar } from '@features/dashboard/components/web/dashboard-sidebar';
-import { MinusIcon, PlusIcon } from '@features/dashboard/components/web/icons';
+import {
+  MinusIcon,
+  PlusIcon,
+  TransferIcon,
+} from '@features/dashboard/components/web/icons';
 import { useTransactions } from '../../context';
 import type {
+  AccountTransfer,
   FinancialTransaction,
   TransactionContext,
+  TransactionFilterType,
   TransactionPayload,
   TransactionType,
+  TransferPayload,
 } from '../../types';
 import {
   filterTransactions,
@@ -49,70 +56,105 @@ import {
   getPreviousMonthRange,
   getTransactionContextLabel,
   getTransactionTypeLabel,
+  getTransferDirectionLabel,
+  getTransferKindLabel,
   summarizeTransactions,
   validateDateRange,
 } from '../../validation';
 import { DeleteTransactionModal } from './delete-transaction-modal';
+import { DeleteTransferModal } from './delete-transfer-modal';
 import { TransactionFormModal } from './transaction-form-modal';
+import { TransferFormModal } from './transfer-form-modal';
 
 interface FeedbackMessage {
   type: 'success' | 'error';
   text: string;
 }
 
-type PeriodPreset = 'ALL' | 'THIS_MONTH' | 'LAST_30_DAYS' | 'PREV_MONTH' | 'CUSTOM';
+type PeriodPreset =
+  | 'ALL'
+  | 'THIS_MONTH'
+  | 'LAST_30_DAYS'
+  | 'PREV_MONTH'
+  | 'CUSTOM';
 
-function parseParamType(rawType: string | string[] | undefined): 'ALL' | TransactionType {
+type CashFlowFeedEntry =
+  | {
+      kind: 'TRANSACTION';
+      sortDate: string;
+      sortStamp: string;
+      item: FinancialTransaction;
+    }
+  | {
+      kind: 'TRANSFER';
+      sortDate: string;
+      sortStamp: string;
+      item: AccountTransfer;
+    };
+
+function parseParamType(
+  rawType: string | string[] | undefined
+): TransactionFilterType {
   const value = Array.isArray(rawType) ? rawType[0] : rawType;
   const upper = value?.trim().toUpperCase();
-  if (upper === 'INCOME' || upper === 'EXPENSE') {
+  if (upper === 'INCOME' || upper === 'EXPENSE' || upper === 'TRANSFER') {
     return upper;
   }
   return 'ALL';
 }
 
-function parseParamSearch(rawQuery: string | string[] | undefined): string {
-  const value = Array.isArray(rawQuery) ? rawQuery[0] : rawQuery;
+function parseParamString(rawValue: string | string[] | undefined): string {
+  const value = Array.isArray(rawValue) ? rawValue[0] : rawValue;
   return value ?? '';
 }
 
 /**
  * Tela Web de histórico completo e fluxo de caixa com busca, filtros combinados,
- * edição e exclusão (`F5.5` / `#56`).
+ * transferências entre contas, edição e exclusão (`F5.5` / `#56` e `F5.3` / `#54`).
  */
 export function CashFlowScreen() {
   const { isMenuInline } = useResponsive();
-  const params = useLocalSearchParams<{ type?: string; q?: string }>();
+  const params = useLocalSearchParams<{
+    type?: string;
+    q?: string;
+    action?: string;
+  }>();
   const { companies } = useCompanies();
   const { accounts } = useAccounts();
   const { categories } = useCategories();
   const {
     transactions,
+    transfers,
     isLoading,
+    isLoadingTransfers,
     error,
     reloadTransactions,
     createTransaction,
     updateTransaction,
     deleteTransaction,
+    createTransfer,
+    deleteTransfer,
   } = useTransactions();
 
-  const paramTypeKey = Array.isArray(params.type)
-    ? params.type[0] ?? ''
-    : params.type ?? '';
-  const paramSearchKey = Array.isArray(params.q)
-    ? params.q[0] ?? ''
-    : params.q ?? '';
+  const paramTypeKey = parseParamString(params.type);
+  const paramSearchKey = parseParamString(params.q);
+  const paramActionKey = parseParamString(params.action);
 
   const [typeOverride, setTypeOverride] = useState<{
     forParam: string;
-    value: 'ALL' | TransactionType;
+    value: TransactionFilterType;
   } | null>(null);
   const [searchOverride, setSearchOverride] = useState<{
     forParam: string;
     value: string;
   } | null>(null);
+  const [dismissedActionKey, setDismissedActionKey] = useState<string | null>(
+    null
+  );
 
-  const [contextFilter, setContextFilter] = useState<'ALL' | TransactionContext>('ALL');
+  const [contextFilter, setContextFilter] = useState<'ALL' | TransactionContext>(
+    'ALL'
+  );
   const [categoryFilterId, setCategoryFilterId] = useState<string>('ALL');
   const [accountFilterId, setAccountFilterId] = useState<string | null>(null);
   const [companyFilterId, setCompanyFilterId] = useState<string | null>(null);
@@ -123,14 +165,18 @@ export function CashFlowScreen() {
   const [endDateInput, setEndDateInput] = useState('');
 
   const [formModalVisible, setFormModalVisible] = useState(false);
-  const [modalDefaultType, setModalDefaultType] = useState<TransactionType>('EXPENSE');
+  const [transferModalVisible, setTransferModalVisible] = useState(false);
+  const [modalDefaultType, setModalDefaultType] =
+    useState<TransactionType>('EXPENSE');
   const [editingTransaction, setEditingTransaction] =
     useState<FinancialTransaction | null>(null);
   const [deletingTransaction, setDeletingTransaction] =
     useState<FinancialTransaction | null>(null);
+  const [deletingTransfer, setDeletingTransfer] =
+    useState<AccountTransfer | null>(null);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
 
-  const typeFilter: 'ALL' | TransactionType =
+  const typeFilter: TransactionFilterType =
     typeOverride && typeOverride.forParam === paramTypeKey
       ? typeOverride.value
       : parseParamType(params.type);
@@ -138,7 +184,11 @@ export function CashFlowScreen() {
   const searchQuery: string =
     searchOverride && searchOverride.forParam === paramSearchKey
       ? searchOverride.value
-      : parseParamSearch(params.q);
+      : paramSearchKey;
+
+  const effectiveTransferModalOpen =
+    transferModalVisible ||
+    (paramActionKey === 'new-transfer' && dismissedActionKey !== paramActionKey);
 
   const accountNameMap = useMemo(
     () => new Map(accounts.map((acc) => [acc.id, acc.name])),
@@ -153,14 +203,19 @@ export function CashFlowScreen() {
   const categoryFilterContext: CategoryContext | 'ALL' =
     contextFilter === 'ALL' ? 'ALL' : contextFilter;
   const categoryFilterTransactionType: CategoryTransactionType | 'ALL' =
-    typeFilter === 'ALL' ? 'ALL' : typeFilter;
+    typeFilter === 'INCOME' || typeFilter === 'EXPENSE' ? typeFilter : 'ALL';
 
   const selectedCategoryObject = useMemo(() => {
     if (categoryFilterId === 'ALL') return null;
     const found = categories.find((cat) => cat.id === categoryFilterId) ?? null;
     if (!found) return null;
     if (contextFilter !== 'ALL' && found.context !== contextFilter) return null;
-    if (typeFilter !== 'ALL' && found.transactionType !== typeFilter) return null;
+    if (
+      (typeFilter === 'INCOME' || typeFilter === 'EXPENSE') &&
+      found.transactionType !== typeFilter
+    ) {
+      return null;
+    }
     return found;
   }, [categories, categoryFilterId, contextFilter, typeFilter]);
 
@@ -187,41 +242,156 @@ export function CashFlowScreen() {
     [startDateInput, endDateInput]
   );
 
-  const filteredTransactions = useMemo(
-    () =>
-      filterTransactions(
-        transactions,
-        {
-          searchQuery,
-          startDate: dateValidation.error ? null : dateValidation.startDate,
-          endDate: dateValidation.error ? null : dateValidation.endDate,
-          context: contextFilter,
-          type: typeFilter,
-          category: selectedCategoryObject ? selectedCategoryObject.name : 'ALL',
-          bankAccountId: effectiveAccountId,
-          companyId: effectiveCompanyId,
-        },
-        {
-          accountCompanyMap,
-          accountNameMap,
-          selectedCategoryName: selectedCategoryObject?.name ?? null,
-        }
-      ),
-    [
-      accountCompanyMap,
-      accountNameMap,
-      contextFilter,
-      dateValidation.endDate,
-      dateValidation.error,
-      dateValidation.startDate,
-      effectiveAccountId,
-      effectiveCompanyId,
-      searchQuery,
-      selectedCategoryObject,
+  const filteredTransactions = useMemo(() => {
+    if (typeFilter === 'TRANSFER') {
+      return [];
+    }
+
+    return filterTransactions(
       transactions,
-      typeFilter,
-    ]
-  );
+      {
+        searchQuery,
+        startDate: dateValidation.error ? null : dateValidation.startDate,
+        endDate: dateValidation.error ? null : dateValidation.endDate,
+        context: contextFilter,
+        type: typeFilter === 'INCOME' || typeFilter === 'EXPENSE' ? typeFilter : 'ALL',
+        category: selectedCategoryObject ? selectedCategoryObject.name : 'ALL',
+        bankAccountId: effectiveAccountId,
+        companyId: effectiveCompanyId,
+      },
+      {
+        accountCompanyMap,
+        accountNameMap,
+        selectedCategoryName: selectedCategoryObject?.name ?? null,
+      }
+    );
+  }, [
+    accountCompanyMap,
+    accountNameMap,
+    contextFilter,
+    dateValidation.endDate,
+    dateValidation.error,
+    dateValidation.startDate,
+    effectiveAccountId,
+    effectiveCompanyId,
+    searchQuery,
+    selectedCategoryObject,
+    transactions,
+    typeFilter,
+  ]);
+
+  const filteredTransfers = useMemo(() => {
+    if (typeFilter === 'INCOME' || typeFilter === 'EXPENSE') {
+      return [];
+    }
+    if (selectedCategoryObject !== null) {
+      return [];
+    }
+
+    const query = searchQuery.trim().toLowerCase();
+    const startDate = dateValidation.error ? null : dateValidation.startDate;
+    const endDate = dateValidation.error ? null : dateValidation.endDate;
+
+    return transfers.filter((transfer) => {
+      if (startDate && transfer.date < startDate) return false;
+      if (endDate && transfer.date > endDate) return false;
+
+      if (
+        contextFilter === 'COMPANY' &&
+        transfer.sourceContext !== 'COMPANY' &&
+        transfer.destinationContext !== 'COMPANY'
+      ) {
+        return false;
+      }
+      if (
+        contextFilter === 'PERSONAL' &&
+        transfer.sourceContext !== 'PERSONAL' &&
+        transfer.destinationContext !== 'PERSONAL'
+      ) {
+        return false;
+      }
+
+      if (
+        effectiveAccountId &&
+        transfer.sourceAccountId !== effectiveAccountId &&
+        transfer.destinationAccountId !== effectiveAccountId
+      ) {
+        return false;
+      }
+
+      if (effectiveCompanyId) {
+        const companyAccountId =
+          transfer.sourceContext === 'COMPANY'
+            ? transfer.sourceAccountId
+            : transfer.destinationAccountId;
+        const mappedCompany = accountCompanyMap.get(companyAccountId);
+        if (
+          mappedCompany !== undefined &&
+          mappedCompany !== null &&
+          mappedCompany !== effectiveCompanyId
+        ) {
+          return false;
+        }
+      }
+
+      if (query) {
+        const sourceName = accountNameMap.get(transfer.sourceAccountId) ?? '';
+        const destName = accountNameMap.get(transfer.destinationAccountId) ?? '';
+        const searchable = [
+          transfer.description ?? '',
+          getTransferDirectionLabel(transfer.direction),
+          getTransferKindLabel(transfer.direction),
+          'transferência retirada aporte',
+          sourceName,
+          destName,
+        ]
+          .join(' ')
+          .toLowerCase();
+
+        if (!searchable.includes(query)) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [
+    accountCompanyMap,
+    accountNameMap,
+    contextFilter,
+    dateValidation.endDate,
+    dateValidation.error,
+    dateValidation.startDate,
+    effectiveAccountId,
+    effectiveCompanyId,
+    searchQuery,
+    selectedCategoryObject,
+    transfers,
+    typeFilter,
+  ]);
+
+  const feedEntries = useMemo<CashFlowFeedEntry[]>(() => {
+    const entries: CashFlowFeedEntry[] = [
+      ...filteredTransactions.map((item) => ({
+        kind: 'TRANSACTION' as const,
+        sortDate: item.date,
+        sortStamp: item.updatedAt ?? item.createdAt ?? '',
+        item,
+      })),
+      ...filteredTransfers.map((item) => ({
+        kind: 'TRANSFER' as const,
+        sortDate: item.date,
+        sortStamp: item.updatedAt ?? item.createdAt ?? '',
+        item,
+      })),
+    ];
+
+    return entries.sort((a, b) => {
+      const byDate = b.sortDate.localeCompare(a.sortDate);
+      if (byDate !== 0) return byDate;
+      return b.sortStamp.localeCompare(a.sortStamp);
+    });
+  }, [filteredTransactions, filteredTransfers]);
 
   const summary = useMemo(
     () => summarizeTransactions(filteredTransactions),
@@ -242,7 +412,7 @@ export function CashFlowScreen() {
     return <Redirect href="/login" />;
   }
 
-  function handleSelectTypeFilter(nextType: 'ALL' | TransactionType) {
+  function handleSelectTypeFilter(nextType: TransactionFilterType) {
     setTypeOverride({ forParam: paramTypeKey, value: nextType });
   }
 
@@ -299,6 +469,19 @@ export function CashFlowScreen() {
     setFeedback(null);
   }
 
+  function openCreateTransferModal() {
+    setTransferModalVisible(true);
+    setFeedback(null);
+  }
+
+  function closeTransferModal() {
+    setTransferModalVisible(false);
+    if (paramActionKey === 'new-transfer') {
+      setDismissedActionKey(paramActionKey);
+      router.replace('/fluxo-de-caixa');
+    }
+  }
+
   async function handleFormSubmit(
     payload: TransactionPayload,
     existing?: FinancialTransaction | null
@@ -319,6 +502,14 @@ export function CashFlowScreen() {
     });
   }
 
+  async function handleTransferSubmit(payload: TransferPayload) {
+    const created = await createTransfer(payload);
+    setFeedback({
+      type: 'success',
+      text: `${getTransferKindLabel(created.direction)} (${getTransferDirectionLabel(created.direction)}) de ${formatCurrency(created.amount)} registrada.`,
+    });
+  }
+
   async function handleConfirmDelete(item: FinancialTransaction) {
     await deleteTransaction(item);
     setFeedback({
@@ -327,9 +518,24 @@ export function CashFlowScreen() {
     });
   }
 
+  async function handleConfirmDeleteTransfer(transfer: AccountTransfer) {
+    await deleteTransfer(transfer);
+    setFeedback({
+      type: 'success',
+      text: `Transferência de ${formatCurrency(transfer.amount)} excluída com sucesso.`,
+    });
+  }
+
   const selectedCompany = effectiveCompanyId
     ? companies.find((company) => company.id === effectiveCompanyId) ?? null
     : null;
+
+  const transfersSummaryText =
+    filteredTransfers.length > 0
+      ? ` · ${filteredTransfers.length} ${
+          filteredTransfers.length === 1 ? 'transferência' : 'transferências'
+        }`
+      : '';
 
   return (
     <SafeAreaView
@@ -351,11 +557,17 @@ export function CashFlowScreen() {
             <View style={styles.headerTitleBlock}>
               <Text style={styles.title}>Fluxo de caixa</Text>
               <Text style={styles.subtitle}>
-                Consulte, filtre, edite ou exclua receitas e despesas pessoais e empresariais.
+                Consulte, filtre, edite ou exclua receitas, despesas e
+                transferências entre contas.
               </Text>
             </View>
 
-            <View style={[styles.headerActions, isMenuInline && styles.headerActionsCompact]}>
+            <View
+              style={[
+                styles.headerActions,
+                isMenuInline && styles.headerActionsCompact,
+              ]}
+            >
               <ActiveCompanySelector fullWidth={isMenuInline} />
 
               <Pressable
@@ -380,6 +592,18 @@ export function CashFlowScreen() {
               >
                 <MinusIcon size={17} color={BrandColors.toPayText} />
                 <Text style={styles.expenseActionText}>Nova despesa</Text>
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.transferButton,
+                  pressed && styles.transferButtonPressed,
+                ]}
+                accessibilityRole="button"
+                onPress={openCreateTransferModal}
+              >
+                <TransferIcon size={17} color={BrandColors.darkGreen} />
+                <Text style={styles.transferActionText}>Transferência</Text>
               </Pressable>
             </View>
           </View>
@@ -443,7 +667,9 @@ export function CashFlowScreen() {
                 {formatCurrency(summary.balance)}
               </Text>
               <Text style={styles.summaryCountLight}>
-                {summary.count} {summary.count === 1 ? 'lançamento' : 'lançamentos'}
+                {summary.count}{' '}
+                {summary.count === 1 ? 'lançamento' : 'lançamentos'}
+                {transfersSummaryText}
               </Text>
             </View>
           </View>
@@ -500,7 +726,8 @@ export function CashFlowScreen() {
                   style={({ pressed }) => [
                     styles.companyFilterTrigger,
                     isMenuInline && styles.fullWidthButton,
-                    Boolean(effectiveCompanyId) && styles.companyFilterTriggerActive,
+                    Boolean(effectiveCompanyId) &&
+                      styles.companyFilterTriggerActive,
                     pressed && styles.companyFilterTriggerPressed,
                   ]}
                   accessibilityRole="button"
@@ -510,14 +737,17 @@ export function CashFlowScreen() {
                   <BuildingIcon
                     size={15}
                     color={
-                      effectiveCompanyId ? BrandColors.darkGreen : BrandColors.textSoft
+                      effectiveCompanyId
+                        ? BrandColors.darkGreen
+                        : BrandColors.textSoft
                     }
                   />
                   <Text
                     numberOfLines={1}
                     style={[
                       styles.companyFilterText,
-                      Boolean(effectiveCompanyId) && styles.companyFilterTextActive,
+                      Boolean(effectiveCompanyId) &&
+                        styles.companyFilterTextActive,
                     ]}
                   >
                     {selectedCompany ? selectedCompany.name : 'Todas as empresas'}
@@ -565,6 +795,7 @@ export function CashFlowScreen() {
                     { key: 'ALL', label: 'Todos' },
                     { key: 'INCOME', label: 'Receitas' },
                     { key: 'EXPENSE', label: 'Despesas' },
+                    { key: 'TRANSFER', label: 'Transferências' },
                   ] as const
                 ).map((option) => {
                   const selected = typeFilter === option.key;
@@ -685,10 +916,10 @@ export function CashFlowScreen() {
 
           {/* Listagem principal */}
           <View style={styles.listCard}>
-            {isLoading ? (
+            {isLoading || isLoadingTransfers ? (
               <View style={styles.centerState}>
                 <ActivityIndicator size="large" color={BrandColors.darkGreen} />
-                <Text style={styles.stateText}>Carregando lançamentos...</Text>
+                <Text style={styles.stateText}>Carregando movimentações...</Text>
               </View>
             ) : error ? (
               <View style={styles.centerState}>
@@ -704,16 +935,16 @@ export function CashFlowScreen() {
                   <Text style={styles.retryButtonText}>Tentar novamente</Text>
                 </Pressable>
               </View>
-            ) : filteredTransactions.length === 0 ? (
+            ) : feedEntries.length === 0 ? (
               <View style={styles.centerState}>
                 <Text style={styles.emptyTitle}>
-                  {transactions.length === 0
-                    ? 'Nenhum lançamento registrado ainda'
+                  {transactions.length === 0 && transfers.length === 0
+                    ? 'Nenhuma movimentação registrada ainda'
                     : 'Nenhuma movimentação encontrada'}
                 </Text>
                 <Text style={styles.stateText}>
-                  {transactions.length === 0
-                    ? 'Registre sua primeira receita ou despesa para acompanhar o fluxo de caixa.'
+                  {transactions.length === 0 && transfers.length === 0
+                    ? 'Registre uma receita, despesa ou transferência para acompanhar o fluxo de caixa.'
                     : 'Ajuste os filtros ou a busca para visualizar outras movimentações.'}
                 </Text>
                 {hasActiveFilters && (
@@ -728,22 +959,96 @@ export function CashFlowScreen() {
               </View>
             ) : isMenuInline ? (
               <View style={styles.mobileCardsList}>
-                {filteredTransactions.map((item) => {
+                {feedEntries.map((entry) => {
+                  if (entry.kind === 'TRANSFER') {
+                    const transfer = entry.item;
+                    const sourceName =
+                      accountNameMap.get(transfer.sourceAccountId) ?? 'Origem';
+                    const destName =
+                      accountNameMap.get(transfer.destinationAccountId) ??
+                      'Destino';
+
+                    return (
+                      <View
+                        key={`transfer-${transfer.id}`}
+                        style={styles.mobileItemCard}
+                      >
+                        <View style={styles.mobileItemTop}>
+                          <View style={styles.mobileItemInfo}>
+                            <Text style={styles.rowDescription}>
+                              {transfer.description ??
+                                getTransferKindLabel(transfer.direction)}
+                            </Text>
+                            <Text style={styles.rowMeta}>
+                              {formatDatePtBr(transfer.date)} ·{' '}
+                              {getTransferDirectionLabel(transfer.direction)}
+                            </Text>
+                            <Text style={styles.rowMeta}>
+                              {`${sourceName} → ${destName}`}
+                            </Text>
+                          </View>
+
+                          <View style={styles.mobileAmountCol}>
+                            <Text style={[styles.rowAmount, styles.transferAmountText]}>
+                              {formatCurrency(transfer.amount)}
+                            </Text>
+                            <View style={[styles.typeBadge, styles.badgeTransfer]}>
+                              <Text
+                                style={[
+                                  styles.typeBadgeText,
+                                  styles.transferBadgeText,
+                                ]}
+                              >
+                                {transfer.direction === 'COMPANY_TO_PERSONAL'
+                                  ? 'Retirada'
+                                  : 'Transferência'}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+
+                        <View style={styles.mobileActionsRow}>
+                          <Pressable
+                            style={({ pressed }) => [
+                              styles.actionChipDanger,
+                              pressed && styles.actionChipDangerPressed,
+                            ]}
+                            accessibilityRole="button"
+                            onPress={() => setDeletingTransfer(transfer)}
+                          >
+                            <TrashIcon size={14} color={BrandColors.toPayText} />
+                            <Text style={styles.actionChipDangerText}>
+                              Excluir
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    );
+                  }
+
+                  const item = entry.item;
                   const isIncome = item.type === 'INCOME';
                   const accountName = accountNameMap.get(item.bankAccountId);
 
                   return (
-                    <View key={`${item.type}-${item.id}`} style={styles.mobileItemCard}>
+                    <View
+                      key={`${item.type}-${item.id}`}
+                      style={styles.mobileItemCard}
+                    >
                       <View style={styles.mobileItemTop}>
                         <View style={styles.mobileItemInfo}>
-                          <Text style={styles.rowDescription}>{item.description}</Text>
+                          <Text style={styles.rowDescription}>
+                            {item.description}
+                          </Text>
                           <Text style={styles.rowMeta}>
                             {formatDatePtBr(item.date)} · {item.category}
                           </Text>
                           <Text style={styles.rowMeta}>
                             {getTransactionContextLabel(item.context)}
                             {accountName ? ` · ${accountName}` : ''}
-                            {item.paymentMethod ? ` · ${item.paymentMethod}` : ''}
+                            {item.paymentMethod
+                              ? ` · ${item.paymentMethod}`
+                              : ''}
                           </Text>
                         </View>
 
@@ -765,7 +1070,9 @@ export function CashFlowScreen() {
                             <Text
                               style={[
                                 styles.typeBadgeText,
-                                isIncome ? styles.incomeText : styles.expenseText,
+                                isIncome
+                                  ? styles.incomeText
+                                  : styles.expenseText,
                               ]}
                             >
                               {getTransactionTypeLabel(item.type)}
@@ -796,7 +1103,9 @@ export function CashFlowScreen() {
                           onPress={() => setDeletingTransaction(item)}
                         >
                           <TrashIcon size={14} color={BrandColors.toPayText} />
-                          <Text style={styles.actionChipDangerText}>Excluir</Text>
+                          <Text style={styles.actionChipDangerText}>
+                            Excluir
+                          </Text>
                         </Pressable>
                       </View>
                     </View>
@@ -819,7 +1128,94 @@ export function CashFlowScreen() {
                   </Text>
                 </View>
 
-                {filteredTransactions.map((item) => {
+                {feedEntries.map((entry) => {
+                  if (entry.kind === 'TRANSFER') {
+                    const transfer = entry.item;
+                    const sourceName =
+                      accountNameMap.get(transfer.sourceAccountId) ?? 'Origem';
+                    const destName =
+                      accountNameMap.get(transfer.destinationAccountId) ??
+                      'Destino';
+
+                    return (
+                      <View
+                        key={`transfer-${transfer.id}`}
+                        style={styles.tableRow}
+                      >
+                        <View style={styles.colDate}>
+                          <Text style={styles.rowDate}>
+                            {formatDatePtBr(transfer.date)}
+                          </Text>
+                        </View>
+
+                        <View style={styles.colDesc}>
+                          <Text numberOfLines={1} style={styles.rowDescription}>
+                            {transfer.description ??
+                              getTransferKindLabel(transfer.direction)}
+                          </Text>
+                          <Text numberOfLines={1} style={styles.rowMeta}>
+                            {`${sourceName} → ${destName}`}
+                          </Text>
+                        </View>
+
+                        <View style={styles.colCategory}>
+                          <Text numberOfLines={1} style={styles.rowCategory}>
+                            Entre contas
+                          </Text>
+                        </View>
+
+                        <View style={styles.colContext}>
+                          <View style={styles.contextBadge}>
+                            <Text style={styles.contextBadgeText}>
+                              {transfer.direction === 'COMPANY_TO_PERSONAL'
+                                ? 'PJ → PF'
+                                : 'PF → PJ'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.colType}>
+                          <View style={[styles.typeBadge, styles.badgeTransfer]}>
+                            <Text
+                              style={[
+                                styles.typeBadgeText,
+                                styles.transferBadgeText,
+                              ]}
+                            >
+                              {transfer.direction === 'COMPANY_TO_PERSONAL'
+                                ? 'Retirada'
+                                : 'Transfer.'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={[styles.colAmount, styles.alignEnd]}>
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.rowAmount, styles.transferAmountText]}
+                          >
+                            {formatCurrency(transfer.amount)}
+                          </Text>
+                        </View>
+
+                        <View style={[styles.colActions, styles.rowActions]}>
+                          <Pressable
+                            style={({ pressed }) => [
+                              styles.iconActionDanger,
+                              pressed && styles.iconActionDangerPressed,
+                            ]}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Excluir transferência de ${formatCurrency(transfer.amount)}`}
+                            onPress={() => setDeletingTransfer(transfer)}
+                          >
+                            <TrashIcon size={15} color={BrandColors.toPayText} />
+                          </Pressable>
+                        </View>
+                      </View>
+                    );
+                  }
+
+                  const item = entry.item;
                   const isIncome = item.type === 'INCOME';
                   const accountName = accountNameMap.get(item.bankAccountId);
 
@@ -1008,6 +1404,18 @@ export function CashFlowScreen() {
         onSubmit={handleFormSubmit}
       />
 
+      <TransferFormModal
+        visible={effectiveTransferModalOpen}
+        defaultDirection={
+          contextFilter === 'PERSONAL'
+            ? 'PERSONAL_TO_COMPANY'
+            : 'COMPANY_TO_PERSONAL'
+        }
+        accounts={accounts}
+        onClose={closeTransferModal}
+        onSubmit={handleTransferSubmit}
+      />
+
       <DeleteTransactionModal
         visible={deletingTransaction !== null}
         transaction={deletingTransaction}
@@ -1018,6 +1426,23 @@ export function CashFlowScreen() {
         }
         onClose={() => setDeletingTransaction(null)}
         onConfirm={handleConfirmDelete}
+      />
+
+      <DeleteTransferModal
+        visible={deletingTransfer !== null}
+        transfer={deletingTransfer}
+        sourceAccountName={
+          deletingTransfer
+            ? accountNameMap.get(deletingTransfer.sourceAccountId) ?? null
+            : null
+        }
+        destinationAccountName={
+          deletingTransfer
+            ? accountNameMap.get(deletingTransfer.destinationAccountId) ?? null
+            : null
+        }
+        onClose={() => setDeletingTransfer(null)}
+        onConfirm={handleConfirmDeleteTransfer}
       />
     </SafeAreaView>
   );
@@ -1091,7 +1516,7 @@ const styles = StyleSheet.create({
   },
   incomeButton: {
     height: 43,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     borderRadius: 12,
     backgroundColor: BrandColors.darkGreen,
     flexDirection: 'row',
@@ -1108,7 +1533,7 @@ const styles = StyleSheet.create({
   },
   expenseButton: {
     height: 43,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: '#E4B8B4',
@@ -1124,6 +1549,26 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bodyBold,
     fontSize: 14,
     color: BrandColors.toPayText,
+  },
+  transferButton: {
+    height: 43,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: BrandColors.border,
+    backgroundColor: BrandColors.white,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  transferButtonPressed: {
+    borderColor: BrandColors.darkGreen,
+    backgroundColor: '#F4F8F2',
+  },
+  transferActionText: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 14,
+    color: BrandColors.darkGreen,
   },
 
   feedbackBanner: {
@@ -1449,7 +1894,7 @@ const styles = StyleSheet.create({
     width: 96,
   },
   colType: {
-    width: 92,
+    width: 96,
   },
   colAmount: {
     width: 128,
@@ -1507,13 +1952,22 @@ const styles = StyleSheet.create({
   badgeExpense: {
     backgroundColor: BrandColors.toPayBg,
   },
+  badgeTransfer: {
+    backgroundColor: '#E7EFE5',
+  },
   typeBadgeText: {
     fontFamily: FontFamily.bodyBold,
     fontSize: 12,
   },
+  transferBadgeText: {
+    color: BrandColors.darkGreen,
+  },
   rowAmount: {
     fontFamily: FontFamily.bodyBold,
     fontSize: 14,
+  },
+  transferAmountText: {
+    color: BrandColors.darkGreen,
   },
   incomeText: {
     color: BrandColors.toReceiveText,

@@ -214,3 +214,15 @@ export function BarChartIcon({ size, color }: DashboardIconProps) {
     </GlyphIcon>
   );
 }
+
+/** Retiradas e transferências entre contas. */
+export function TransferIcon({ size, color }: DashboardIconProps) {
+  return (
+    <GlyphIcon size={size} color={color}>
+      <StrokePath d="M7 7h11" color={color} />
+      <StrokePath d="M14 3l4 4-4 4" color={color} />
+      <StrokePath d="M17 17H6" color={color} />
+      <StrokePath d="M10 13l-4 4 4 4" color={color} />
+    </GlyphIcon>
+  );
+}

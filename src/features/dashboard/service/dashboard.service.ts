@@ -9,6 +9,7 @@ import { listAccounts } from '@features/accounts/service';
 import { roundCurrency } from '@features/accounts/validation';
 import { getAuthToken, getAuthUserId } from '@features/auth/service/auth-session';
 import { readLocalTransactions } from '@features/transactions/service/transaction-storage';
+import { readLocalTransfers } from '@features/transactions/service/transfer-storage';
 import { getCurrentMonthRange } from '@features/transactions/validation';
 import type {
   Company,
@@ -223,9 +224,10 @@ export async function fetchWebDashboardMetrics(
     endDate: params.endDate ?? defaultMonth.endDate,
   };
 
-  const [accounts, allTransactions] = await Promise.all([
+  const [accounts, allTransactions, allTransfers] = await Promise.all([
     listAccounts(explicitUserId),
     Promise.resolve(readLocalTransactions()),
+    Promise.resolve(readLocalTransfers()),
   ]);
 
   const accountContextMap = new Map(accounts.map((acc) => [acc.id, acc.context]));
@@ -317,6 +319,22 @@ export async function fetchWebDashboardMetrics(
       bucket.income = roundCurrency(bucket.income + tx.amount);
     } else {
       bucket.expense = roundCurrency(bucket.expense + tx.amount);
+    }
+  }
+
+  if (params.context !== 'PERSONAL' && (!params.type || params.type === 'EXPENSE')) {
+    for (const transfer of allTransfers) {
+      if (transfer.direction !== 'COMPANY_TO_PERSONAL') continue;
+      if (transfer.date < period.startDate || transfer.date > period.endDate) continue;
+      if (
+        params.bankAccountId &&
+        transfer.sourceAccountId !== params.bankAccountId &&
+        transfer.destinationAccountId !== params.bankAccountId
+      ) {
+        continue;
+      }
+      withdrawalsTotal += transfer.amount;
+      withdrawalsCount += 1;
     }
   }
 

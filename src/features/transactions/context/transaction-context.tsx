@@ -6,22 +6,33 @@ import React, {
   type ReactNode,
 } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ACCOUNTS_QUERY_KEY } from '@features/accounts/context';
+import { ACCOUNTS_QUERY_KEY, useAccounts } from '@features/accounts/context';
 import { useAuthUserId } from '@features/auth';
 import {
   createTransaction as createTransactionRequest,
+  createTransfer as createTransferRequest,
   deleteTransaction as deleteTransactionRequest,
+  deleteTransfer as deleteTransferRequest,
   getTransactionErrorMessage,
   listTransactions,
+  listTransfers,
   updateTransaction as updateTransactionRequest,
 } from '../service';
-import type { FinancialTransaction, TransactionPayload } from '../types';
+import type {
+  AccountTransfer,
+  FinancialTransaction,
+  TransactionPayload,
+  TransferPayload,
+} from '../types';
 
 export const TRANSACTIONS_QUERY_KEY = ['transactions'] as const;
+export const TRANSFERS_QUERY_KEY = ['transfers'] as const;
 
 export interface TransactionContextValue {
   transactions: FinancialTransaction[];
+  transfers: AccountTransfer[];
   isLoading: boolean;
+  isLoadingTransfers: boolean;
   isMutating: boolean;
   error: string | null;
   reloadTransactions: () => Promise<void>;
@@ -33,6 +44,8 @@ export interface TransactionContextValue {
     payload: TransactionPayload
   ) => Promise<FinancialTransaction>;
   deleteTransaction: (transaction: FinancialTransaction) => Promise<void>;
+  createTransfer: (payload: TransferPayload) => Promise<AccountTransfer>;
+  deleteTransfer: (transfer: AccountTransfer) => Promise<void>;
 }
 
 const TransactionContextStore = createContext<TransactionContextValue | null>(
@@ -44,15 +57,22 @@ export interface TransactionProviderProps {
 }
 
 /**
- * Estado global de lançamentos financeiros (receitas e despesas) compartilhado entre Web e Mobile.
+ * Estado global de lançamentos financeiros (receitas, despesas e transferências)
+ * compartilhado entre Web e Mobile.
  */
 export function TransactionProvider({ children }: TransactionProviderProps) {
   const queryClient = useQueryClient();
   const authUserId = useAuthUserId();
+  const { accounts } = useAccounts();
   const resolvedUserId = authUserId ?? undefined;
 
   const transactionsQueryKey = useMemo(
     () => [...TRANSACTIONS_QUERY_KEY, authUserId ?? 'anonymous'] as const,
+    [authUserId]
+  );
+
+  const transfersQueryKey = useMemo(
+    () => [...TRANSFERS_QUERY_KEY, authUserId ?? 'anonymous'] as const,
     [authUserId]
   );
 
@@ -62,13 +82,20 @@ export function TransactionProvider({ children }: TransactionProviderProps) {
     enabled: Boolean(authUserId),
   });
 
+  const transfersQuery = useQuery({
+    queryKey: transfersQueryKey,
+    queryFn: () => listTransfers(resolvedUserId),
+    enabled: Boolean(authUserId),
+  });
+
   const invalidateRelatedQueries = useCallback(async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: transactionsQueryKey }),
+      queryClient.invalidateQueries({ queryKey: transfersQueryKey }),
       queryClient.invalidateQueries({ queryKey: ACCOUNTS_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
     ]);
-  }, [queryClient, transactionsQueryKey]);
+  }, [queryClient, transactionsQueryKey, transfersQueryKey]);
 
   const createMutation = useMutation({
     mutationFn: (payload: TransactionPayload) =>
@@ -99,10 +126,29 @@ export function TransactionProvider({ children }: TransactionProviderProps) {
     },
   });
 
+  const createTransferMutation = useMutation({
+    mutationFn: (payload: TransferPayload) =>
+      createTransferRequest(payload, accounts, resolvedUserId),
+    onSuccess: async () => {
+      await invalidateRelatedQueries();
+    },
+  });
+
+  const deleteTransferMutation = useMutation({
+    mutationFn: (transfer: AccountTransfer) =>
+      deleteTransferRequest(transfer, resolvedUserId),
+    onSuccess: async () => {
+      await invalidateRelatedQueries();
+    },
+  });
+
   const reloadTransactions = useCallback(async () => {
     if (!authUserId) return;
-    await queryClient.invalidateQueries({ queryKey: transactionsQueryKey });
-  }, [authUserId, queryClient, transactionsQueryKey]);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: transactionsQueryKey }),
+      queryClient.invalidateQueries({ queryKey: transfersQueryKey }),
+    ]);
+  }, [authUserId, queryClient, transactionsQueryKey, transfersQueryKey]);
 
   const createTransaction = useCallback(
     (payload: TransactionPayload) => createMutation.mutateAsync(payload),
@@ -121,15 +167,32 @@ export function TransactionProvider({ children }: TransactionProviderProps) {
     [deleteMutation]
   );
 
+  const createTransfer = useCallback(
+    (payload: TransferPayload) => createTransferMutation.mutateAsync(payload),
+    [createTransferMutation]
+  );
+
+  const deleteTransfer = useCallback(
+    (transfer: AccountTransfer) => deleteTransferMutation.mutateAsync(transfer),
+    [deleteTransferMutation]
+  );
+
   const transactions = useMemo(
     () => transactionsQuery.data ?? [],
     [transactionsQuery.data]
   );
 
+  const transfers = useMemo(
+    () => transfersQuery.data ?? [],
+    [transfersQuery.data]
+  );
+
   const isMutating =
     createMutation.isPending ||
     updateMutation.isPending ||
-    deleteMutation.isPending;
+    deleteMutation.isPending ||
+    createTransferMutation.isPending ||
+    deleteTransferMutation.isPending;
 
   const error = transactionsQuery.error
     ? getTransactionErrorMessage(transactionsQuery.error)
@@ -138,23 +201,31 @@ export function TransactionProvider({ children }: TransactionProviderProps) {
   const value = useMemo<TransactionContextValue>(
     () => ({
       transactions,
+      transfers,
       isLoading: transactionsQuery.isLoading,
+      isLoadingTransfers: transfersQuery.isLoading,
       isMutating,
       error,
       reloadTransactions,
       createTransaction,
       updateTransaction,
       deleteTransaction,
+      createTransfer,
+      deleteTransfer,
     }),
     [
       transactions,
+      transfers,
       transactionsQuery.isLoading,
+      transfersQuery.isLoading,
       isMutating,
       error,
       reloadTransactions,
       createTransaction,
       updateTransaction,
       deleteTransaction,
+      createTransfer,
+      deleteTransfer,
     ]
   );
 
@@ -166,7 +237,7 @@ export function TransactionProvider({ children }: TransactionProviderProps) {
 }
 
 /**
- * Hook global para acessar e manipular receitas e despesas do usuário autenticado.
+ * Hook global para acessar e manipular receitas, despesas e transferências do usuário autenticado.
  */
 export function useTransactions(): TransactionContextValue {
   const context = useContext(TransactionContextStore);

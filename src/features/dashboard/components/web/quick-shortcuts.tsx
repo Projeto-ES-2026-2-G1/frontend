@@ -5,14 +5,14 @@ import { router } from 'expo-router';
 import { BrandColors, FontFamily } from '@shared';
 import {
   AccountsIcon,
-  BarChartIcon,
+  CashFlowIcon,
   MinusIcon,
   PlusIcon,
-  ReportIcon,
+  TransferIcon,
   type DashboardIconProps,
 } from './icons';
 
-type ShortcutKey = 'income' | 'expense' | 'charge' | 'report';
+type ShortcutKey = 'income' | 'expense' | 'transfer' | 'cashFlow';
 
 interface Shortcut {
   key: ShortcutKey;
@@ -23,8 +23,8 @@ interface Shortcut {
 const SHORTCUTS: Shortcut[] = [
   { key: 'income', label: 'Nova receita', Icon: PlusIcon },
   { key: 'expense', label: 'Nova despesa', Icon: MinusIcon },
-  { key: 'charge', label: 'Emitir cobrança', Icon: ReportIcon },
-  { key: 'report', label: 'Gerar relatório', Icon: BarChartIcon },
+  { key: 'transfer', label: 'Registrar transferência', Icon: TransferIcon },
+  { key: 'cashFlow', label: 'Fluxo de caixa', Icon: CashFlowIcon },
 ];
 
 export interface QuickShortcutsProps {
@@ -32,6 +32,8 @@ export interface QuickShortcutsProps {
   columns: 1 | 2 | 3;
   onPressNewIncome?: () => void;
   onPressNewExpense?: () => void;
+  onPressNewTransfer?: () => void;
+  onPressCashFlow?: () => void;
 }
 
 /**
@@ -41,6 +43,8 @@ export function QuickShortcuts({
   columns,
   onPressNewIncome,
   onPressNewExpense,
+  onPressNewTransfer,
+  onPressCashFlow,
 }: QuickShortcutsProps) {
   // O site usa 4 colunas no desktop (e menos nas telas pequenas).
   const perRow = columns === 3 ? 4 : columns;
@@ -55,6 +59,14 @@ export function QuickShortcuts({
       onPressNewIncome?.();
     } else if (key === 'expense') {
       onPressNewExpense?.();
+    } else if (key === 'transfer') {
+      onPressNewTransfer?.();
+    } else if (key === 'cashFlow') {
+      if (onPressCashFlow) {
+        onPressCashFlow();
+      } else {
+        router.push('/fluxo-de-caixa');
+      }
     }
   }
 
@@ -172,6 +184,8 @@ const styles = StyleSheet.create({
     backgroundColor: BrandColors.lightGreen,
   },
   shortcutText: {
+    flex: 1,
+    minWidth: 0,
     fontFamily: FontFamily.bodyBold,
     fontSize: 15,
     color: BrandColors.text,

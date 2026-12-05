@@ -17,6 +17,7 @@ import {
   IncomeIcon,
   ReportIcon,
   SettingsIcon,
+  TransferIcon,
   type DashboardIconProps,
 } from './icons';
 
@@ -27,6 +28,7 @@ interface MenuItem {
     | '/fluxo-de-caixa'
     | '/fluxo-de-caixa?type=INCOME'
     | '/fluxo-de-caixa?type=EXPENSE'
+    | '/fluxo-de-caixa?type=TRANSFER'
     | '/empresas'
     | '/contas'
     | '/categorias'
@@ -41,6 +43,11 @@ const MENU_ITEMS: MenuItem[] = [
   { href: '/dashboard', label: 'Início', Icon: HomeIcon },
   { href: '/fluxo-de-caixa?type=INCOME', label: 'Receitas', Icon: IncomeIcon },
   { href: '/fluxo-de-caixa?type=EXPENSE', label: 'Despesas', Icon: ExpenseIcon },
+  {
+    href: '/fluxo-de-caixa?type=TRANSFER',
+    label: 'Transferências',
+    Icon: TransferIcon,
+  },
   { href: '/fluxo-de-caixa', label: 'Fluxo de caixa', Icon: CashFlowIcon },
   { href: '/empresas', label: 'Empresas', Icon: CompanyIcon },
   { href: '/contas', label: 'Contas', Icon: AccountsIcon },
@@ -77,6 +84,9 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
       }
       if (activeFlowType === 'EXPENSE') {
         return href === '/fluxo-de-caixa?type=EXPENSE';
+      }
+      if (activeFlowType === 'TRANSFER') {
+        return href === '/fluxo-de-caixa?type=TRANSFER';
       }
       return href === '/fluxo-de-caixa';
     }
