@@ -181,7 +181,7 @@ export function validateLoginForm(values: LoginFormValues): LoginFormErrors {
     errors.identifier = 'Informe um CPF, CNPJ ou e-mail válido.';
   }
 
-  if (!values.password) {
+  if (!values.password || !values.password.trim()) {
     errors.password = 'Informe sua senha.';
   } else if (values.password.length < MIN_PASSWORD_LENGTH) {
     errors.password = `A senha deve ter no mínimo ${MIN_PASSWORD_LENGTH} caracteres.`;
@@ -227,7 +227,7 @@ export function validateSignupForm(values: SignupFormValues): SignupFormErrors {
     }
   }
 
-  if (!values.password) {
+  if (!values.password || !values.password.trim()) {
     errors.password = 'Crie uma senha.';
   } else if (values.password.length < MIN_PASSWORD_LENGTH) {
     errors.password = `A senha deve ter no mínimo ${MIN_PASSWORD_LENGTH} caracteres.`;

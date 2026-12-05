@@ -18,7 +18,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { BrandColors, FontFamily, useResponsive } from '@shared';
-import { getPostAuthRoute, isLoggedIn } from '../../service';
+import { useIsLoggedIn } from '../../hooks';
+import { getPostAuthRoute } from '../../service';
 import type { AuthCardActive, AuthCardHandle } from '../../types';
 import { ForgotPasswordCard } from './forgot-password-card';
 import { CheckIcon } from './icons';
@@ -85,6 +86,7 @@ export interface LoginScreenProps {
 export function LoginScreen({ initialCard }: LoginScreenProps = {}) {
   const { width, isLoginStacked } = useResponsive();
   const reducedMotion = useReducedMotion();
+  const loggedIn = useIsLoggedIn();
   const pathname = usePathname();
   const params = useLocalSearchParams<{
     modo?: string | string[];
@@ -201,7 +203,7 @@ export function LoginScreen({ initialCard }: LoginScreenProps = {}) {
 
   const headlineFontSize = getHeadlineFontSize(width);
 
-  if (isLoggedIn() && (active === 'login' || active === 'cadastro')) {
+  if (loggedIn && (active === 'login' || active === 'cadastro')) {
     return <Redirect href={getPostAuthRoute()} />;
   }
 

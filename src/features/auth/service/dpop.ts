@@ -16,6 +16,8 @@ interface LoadedDpopKeyPair {
 }
 
 let cachedKeyPair: LoadedDpopKeyPair | null = null;
+let inFlightKeyPairPromise: Promise<LoadedDpopKeyPair | null> | null = null;
+let keyPairVersion = 0;
 
 function hasWebStorage(): boolean {
   return (
@@ -121,46 +123,68 @@ async function getOrCreateKeyPair(
     return cachedKeyPair;
   }
 
-  const stored = await loadStoredKeyPair(subtle);
-  if (stored) {
-    cachedKeyPair = stored;
-    return stored;
+  if (inFlightKeyPairPromise) {
+    return inFlightKeyPairPromise;
   }
 
-  const generated = await subtle.generateKey(
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    true,
-    ['sign', 'verify']
-  );
-
-  const exportedPublic = await subtle.exportKey('jwk', generated.publicKey);
-  const exportedPrivate = await subtle.exportKey('jwk', generated.privateKey);
-  const publicJwk = extractPublicEcJwk(exportedPublic);
-
-  if (!publicJwk) {
-    return null;
-  }
-
-  if (hasWebStorage()) {
-    try {
-      const payload: StoredDpopKeyPair = {
-        publicJwk,
-        privateJwk: exportedPrivate,
-      };
-      window.localStorage.setItem(
-        DPOP_KEYPAIR_STORAGE_KEY,
-        JSON.stringify(payload)
-      );
-    } catch {
-      // Mantém par de chaves apenas em memória se o storage falhar.
+  const version = keyPairVersion;
+  const task = (async (): Promise<LoadedDpopKeyPair | null> => {
+    const stored = await loadStoredKeyPair(subtle);
+    if (stored) {
+      if (version === keyPairVersion) {
+        cachedKeyPair = stored;
+      }
+      return stored;
     }
-  }
 
-  cachedKeyPair = {
-    privateKey: generated.privateKey,
-    publicJwk,
-  };
-  return cachedKeyPair;
+    const generated = await subtle.generateKey(
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      true,
+      ['sign', 'verify']
+    );
+
+    const exportedPublic = await subtle.exportKey('jwk', generated.publicKey);
+    const exportedPrivate = await subtle.exportKey('jwk', generated.privateKey);
+    const publicJwk = extractPublicEcJwk(exportedPublic);
+
+    if (!publicJwk) {
+      return null;
+    }
+
+    const loaded: LoadedDpopKeyPair = {
+      privateKey: generated.privateKey,
+      publicJwk,
+    };
+
+    if (version !== keyPairVersion) {
+      return loaded;
+    }
+
+    if (hasWebStorage()) {
+      try {
+        const payload: StoredDpopKeyPair = {
+          publicJwk,
+          privateJwk: exportedPrivate,
+        };
+        window.localStorage.setItem(
+          DPOP_KEYPAIR_STORAGE_KEY,
+          JSON.stringify(payload)
+        );
+      } catch {
+        // Mantém par de chaves apenas em memória se o storage falhar.
+      }
+    }
+
+    cachedKeyPair = loaded;
+    return loaded;
+  })().finally(() => {
+    if (inFlightKeyPairPromise === task) {
+      inFlightKeyPairPromise = null;
+    }
+  });
+
+  inFlightKeyPairPromise = task;
+  return task;
 }
 
 /**
@@ -216,7 +240,9 @@ export async function createDpopProof(
  * Remove o par de chaves DPoP persistido (usado no logout para desvincular o dispositivo).
  */
 export function clearDpopKeyPair(): void {
+  keyPairVersion += 1;
   cachedKeyPair = null;
+  inFlightKeyPairPromise = null;
   if (hasWebStorage()) {
     try {
       window.localStorage.removeItem(DPOP_KEYPAIR_STORAGE_KEY);

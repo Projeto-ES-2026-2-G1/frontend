@@ -1,6 +1,9 @@
 import { isAxiosError } from 'axios';
 import { apiClient, queryClient } from '@shared/api';
-import { syncInitialCompanyLocally } from '@features/companies/service';
+import {
+  clearLocalCompaniesCache,
+  syncInitialCompanyLocally,
+} from '@features/companies/service';
 import type {
   AccessTokenIssueResponse,
   AuthAdapter,
@@ -19,9 +22,15 @@ import type {
 } from '../types';
 import { BUSINESS_TYPE_OPTIONS } from '../types';
 import { normalizeLoginIdentifier, onlyDigits } from '../validation';
-import { clearDpopKeyPair, createDpopProof } from './dpop';
+import {
+  buildAuthApiUrl,
+  buildAuthHeaders,
+  getAuthApiBaseUrl,
+  getAuthToken,
+  removeAuthSessionStorage,
+  saveAuthSession,
+} from './auth-session';
 
-const AUTH_SESSION_STORAGE_KEY = 'simplimei:auth:session:v1';
 const MOCK_USERS_STORAGE_KEY = 'simplimei:auth:mock-users:v1';
 const MOCK_BANK_ACCOUNTS_STORAGE_KEY = 'simplimei:auth:mock-bank-accounts:v1';
 const SIMULATED_DELAY_MS = 350;
@@ -44,39 +53,14 @@ interface StoredMockUser extends AuthUser {
 }
 
 let customAdapter: AuthAdapter | null = null;
-let memorySession: AuthSession | null = null;
 let memoryMockUsers: StoredMockUser[] = [{ ...DEMO_MOCK_USER }];
 let memoryMockBankAccounts: Record<string, DefaultBankAccount[]> = {};
-const sessionListeners = new Set<() => void>();
 const inFlightDefaultAccounts = new Map<string, Promise<DefaultBankAccount[]>>();
 
 function hasWebStorage(): boolean {
   return (
     typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
   );
-}
-
-function getApiBaseUrl(): string | null {
-  const mode = process.env.EXPO_PUBLIC_API_MODE?.trim().toLowerCase();
-  if (mode === 'mock') return null;
-
-  const raw = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (!raw) return null;
-  return raw.replace(/\/+$/, '');
-}
-
-/**
- * Resolve a URL completa para endpoints `/api/...` evitando duplicação
- * caso `EXPO_PUBLIC_API_URL` já termine em `/api`.
- */
-function buildApiUrl(baseUrl: string, apiPath: string): string {
-  const normalizedBase = baseUrl.replace(/\/+$/, '');
-  const normalizedPath = apiPath.startsWith('/') ? apiPath : `/${apiPath}`;
-
-  if (normalizedBase.endsWith('/api') && normalizedPath.startsWith('/api/')) {
-    return `${normalizedBase}${normalizedPath.slice(4)}`;
-  }
-  return `${normalizedBase}${normalizedPath}`;
 }
 
 function getBusinessTypeLabel(businessType: BusinessType): string {
@@ -99,114 +83,13 @@ function createLocalUuid(): string {
   return `local-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function notifySessionListeners(): void {
-  sessionListeners.forEach((listener) => {
-    try {
-      listener();
-    } catch {
-      // Ignora erro isolado de ouvinte.
-    }
-  });
-}
-
-function parseStoredSession(raw: string | null): AuthSession | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as Partial<AuthSession>;
-    if (
-      typeof parsed.token !== 'string' ||
-      !parsed.token.trim() ||
-      typeof parsed.userId !== 'string' ||
-      !parsed.userId.trim()
-    ) {
-      return null;
-    }
-    return {
-      token: parsed.token,
-      userId: parsed.userId,
-      createdAt:
-        typeof parsed.createdAt === 'string' ? parsed.createdAt : undefined,
-      user: parsed.user ?? null,
-    };
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Lê a sessão autenticada persistida em `localStorage` (Web) ou em memória.
- */
-export function getAuthSession(): AuthSession | null {
-  if (hasWebStorage()) {
-    try {
-      const stored = parseStoredSession(
-        window.localStorage.getItem(AUTH_SESSION_STORAGE_KEY)
-      );
-      memorySession = stored;
-      return stored;
-    } catch {
-      return memorySession;
-    }
-  }
-  return memorySession;
-}
-
-/**
- * Persiste token, `userId` e dados básicos do usuário em storage local e memória.
- */
-export function saveAuthSession(session: AuthSession): void {
-  memorySession = session;
-
-  if (hasWebStorage()) {
-    try {
-      window.localStorage.setItem(
-        AUTH_SESSION_STORAGE_KEY,
-        JSON.stringify(session)
-      );
-    } catch {
-      // Mantém sessão em memória caso o storage esteja bloqueado.
-    }
-  }
-
-  notifySessionListeners();
-}
-
-/**
- * Limpa a sessão persistida localmente, o par de chaves DPoP e o cache de queries.
+ * Limpa a sessão persistida localmente, o cache de empresas, o par de chaves DPoP e o cache de queries.
  */
 export function clearAuthSession(): void {
-  memorySession = null;
-  clearDpopKeyPair();
-
-  if (hasWebStorage()) {
-    try {
-      window.localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
-    } catch {
-      // Ignora erro de storage.
-    }
-  }
-
+  clearLocalCompaniesCache();
+  removeAuthSessionStorage();
   queryClient.clear();
-  notifySessionListeners();
-}
-
-export function getAuthToken(): string | null {
-  return getAuthSession()?.token ?? null;
-}
-
-export function getAuthUserId(): string | null {
-  return getAuthSession()?.userId ?? null;
-}
-
-export function getAuthUser(): AuthUser | null {
-  return getAuthSession()?.user ?? null;
-}
-
-export function subscribeAuthSession(listener: () => void): () => void {
-  sessionListeners.add(listener);
-  return () => {
-    sessionListeners.delete(listener);
-  };
 }
 
 /**
@@ -227,13 +110,6 @@ export function logIn(session?: Partial<AuthSession>): void {
  */
 export function logOut(): void {
   clearAuthSession();
-}
-
-/**
- * Indica se há uma sessão autenticada ativa (com token persistido).
- */
-export function isLoggedIn(): boolean {
-  return Boolean(getAuthSession()?.token);
 }
 
 /**
@@ -339,31 +215,12 @@ export function getAuthErrorMessage(
   return fallback;
 }
 
-async function buildAuthHeaders(
-  method: string,
-  url: string,
-  token?: string
-): Promise<Record<string, string>> {
-  const headers: Record<string, string> = {};
-
-  if (token) {
-    headers.Authorization = `DPoP ${token}`;
-  }
-
-  const dpopProof = await createDpopProof(method, url, token);
-  if (dpopProof) {
-    headers.DPoP = dpopProof;
-  }
-
-  return headers;
-}
-
 function createHttpAuthAdapter(baseUrl: string): AuthAdapter {
   return {
     async login(
       payload: LoginRequestPayload
     ): Promise<AccessTokenIssueResponse> {
-      const url = buildApiUrl(baseUrl, '/api/auth/login');
+      const url = buildAuthApiUrl(baseUrl, '/api/auth/login');
       const headers = await buildAuthHeaders('POST', url);
       const response = await apiClient.post<AccessTokenIssueResponse>(
         url,
@@ -379,7 +236,7 @@ function createHttpAuthAdapter(baseUrl: string): AuthAdapter {
     async register(
       payload: UserRegistrationRequestPayload
     ): Promise<UserRegistrationResponse> {
-      const url = buildApiUrl(baseUrl, '/api/auth/register');
+      const url = buildAuthApiUrl(baseUrl, '/api/auth/register');
       const headers = await buildAuthHeaders('POST', url);
       const response = await apiClient.post<UserRegistrationResponse>(
         url,
@@ -396,7 +253,7 @@ function createHttpAuthAdapter(baseUrl: string): AuthAdapter {
     },
 
     async getMe(token: string): Promise<AuthUser> {
-      const url = buildApiUrl(baseUrl, '/api/auth/me');
+      const url = buildAuthApiUrl(baseUrl, '/api/auth/me');
       const headers = await buildAuthHeaders('GET', url, token);
       const response = await apiClient.get<AuthUser>(url, { headers });
       return response.data;
@@ -407,7 +264,7 @@ function createHttpAuthAdapter(baseUrl: string): AuthAdapter {
       token: string,
       payload: InitialCompanyCreatePayload
     ): Promise<InitialCompanyResponse> {
-      const url = buildApiUrl(baseUrl, `/api/users/${userId}/companies`);
+      const url = buildAuthApiUrl(baseUrl, `/api/users/${userId}/companies`);
       const headers = await buildAuthHeaders('POST', url, token);
       const response = await apiClient.post<InitialCompanyResponse>(
         url,
@@ -427,7 +284,10 @@ function createHttpAuthAdapter(baseUrl: string): AuthAdapter {
       userId: string,
       token: string
     ): Promise<DefaultBankAccount[]> {
-      const url = buildApiUrl(baseUrl, `/api/users/${userId}/bank-accounts`);
+      const url = buildAuthApiUrl(
+        baseUrl,
+        `/api/users/${userId}/bank-accounts`
+      );
       const headers = await buildAuthHeaders('GET', url, token);
       const response = await apiClient.get<DefaultBankAccount[]>(url, {
         headers,
@@ -440,7 +300,10 @@ function createHttpAuthAdapter(baseUrl: string): AuthAdapter {
       token: string,
       payload: DefaultBankAccountCreatePayload
     ): Promise<DefaultBankAccount> {
-      const url = buildApiUrl(baseUrl, `/api/users/${userId}/bank-accounts`);
+      const url = buildAuthApiUrl(
+        baseUrl,
+        `/api/users/${userId}/bank-accounts`
+      );
       const headers = await buildAuthHeaders('POST', url, token);
       const response = await apiClient.post<DefaultBankAccount>(url, payload, {
         headers,
@@ -676,7 +539,7 @@ function resolveAuthAdapter(): AuthAdapter {
     return customAdapter;
   }
 
-  const baseUrl = getApiBaseUrl();
+  const baseUrl = getAuthApiBaseUrl();
   if (baseUrl) {
     return createHttpAuthAdapter(baseUrl);
   }
@@ -702,7 +565,7 @@ export function clearAuthAdapter(): void {
  * Indica se o serviço de autenticação está apontando para uma API/adaptador real.
  */
 export function isAuthApiConfigured(): boolean {
-  return Boolean(customAdapter || getApiBaseUrl());
+  return Boolean(customAdapter || getAuthApiBaseUrl());
 }
 
 /**

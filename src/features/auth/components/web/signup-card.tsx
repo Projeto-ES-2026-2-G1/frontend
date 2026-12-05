@@ -162,6 +162,12 @@ export const SignupCard = forwardRef<AuthCardHandle, SignupCardProps>(
       }
     }
 
+    function handleSwitchToLogin() {
+      setPendingSession(null);
+      setApiError(null);
+      onSwitchToLogin();
+    }
+
     const userFieldsLocked = isSubmitting || pendingSession !== null;
 
     return (
@@ -411,7 +417,7 @@ export const SignupCard = forwardRef<AuthCardHandle, SignupCardProps>(
           notice="Já tem conta?"
           linkLabel="Entrar"
           disabled={isSubmitting}
-          onSwitch={onSwitchToLogin}
+          onSwitch={handleSwitchToLogin}
         />
       </AuthCard>
     );

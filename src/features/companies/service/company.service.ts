@@ -354,3 +354,20 @@ export function syncInitialCompanyLocally(company: Company): Company[] {
   writeStoredActiveCompanyId(normalizedCompany.id);
   return persisted;
 }
+
+/**
+ * Limpa o cache local de empresas e a empresa ativa selecionada (usado no logout).
+ */
+export function clearLocalCompaniesCache(): void {
+  memoryCompanies = DEFAULT_COMPANIES.map((company) => ({ ...company }));
+  memoryActiveCompanyId = null;
+
+  if (!hasWebStorage()) return;
+
+  try {
+    window.localStorage.removeItem(COMPANIES_STORAGE_KEY);
+    window.localStorage.removeItem(ACTIVE_COMPANY_STORAGE_KEY);
+  } catch {
+    // Ignora erro de storage.
+  }
+}
