@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ComponentType } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router, usePathname } from 'expo-router';
+import { router, useLocalSearchParams, usePathname, type Href } from 'expo-router';
 import { BrandColors, FontFamily } from '@shared';
 import { logOut } from '@features/auth';
 import { useCompanies } from '@features/companies/context';
@@ -22,7 +22,15 @@ import {
 
 interface MenuItem {
   /** Destino do item ("#" = ainda sem tela, como no site). */
-  href: '/dashboard' | '/empresas' | '/contas' | '/categorias' | '#';
+  href:
+    | '/dashboard'
+    | '/fluxo-de-caixa'
+    | '/fluxo-de-caixa?type=INCOME'
+    | '/fluxo-de-caixa?type=EXPENSE'
+    | '/empresas'
+    | '/contas'
+    | '/categorias'
+    | '#';
   label: string;
   Icon: ComponentType<DashboardIconProps>;
 }
@@ -31,9 +39,9 @@ const BRAND = 'Gestão na Mão';
 
 const MENU_ITEMS: MenuItem[] = [
   { href: '/dashboard', label: 'Início', Icon: HomeIcon },
-  { href: '#', label: 'Receitas', Icon: IncomeIcon },
-  { href: '#', label: 'Despesas', Icon: ExpenseIcon },
-  { href: '#', label: 'Fluxo de caixa', Icon: CashFlowIcon },
+  { href: '/fluxo-de-caixa?type=INCOME', label: 'Receitas', Icon: IncomeIcon },
+  { href: '/fluxo-de-caixa?type=EXPENSE', label: 'Despesas', Icon: ExpenseIcon },
+  { href: '/fluxo-de-caixa', label: 'Fluxo de caixa', Icon: CashFlowIcon },
   { href: '/empresas', label: 'Empresas', Icon: CompanyIcon },
   { href: '/contas', label: 'Contas', Icon: AccountsIcon },
   { href: '/categorias', label: 'Categorias', Icon: CategoriesIcon },
@@ -53,8 +61,27 @@ export interface DashboardSidebarProps {
  */
 export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
   const pathname = usePathname();
+  const params = useLocalSearchParams<{ type?: string }>();
+  const activeFlowType = (
+    Array.isArray(params.type) ? params.type[0] : params.type
+  )
+    ?.trim()
+    .toUpperCase();
   const { activeCompany } = useCompanies();
-  const itemIsCurrent = (href: string) => href !== '#' && pathname === href;
+
+  const itemIsCurrent = (href: MenuItem['href']) => {
+    if (href === '#') return false;
+    if (pathname === '/fluxo-de-caixa') {
+      if (activeFlowType === 'INCOME') {
+        return href === '/fluxo-de-caixa?type=INCOME';
+      }
+      if (activeFlowType === 'EXPENSE') {
+        return href === '/fluxo-de-caixa?type=EXPENSE';
+      }
+      return href === '/fluxo-de-caixa';
+    }
+    return pathname === href;
+  };
 
   const companyName = activeCompany?.name ?? 'Nenhuma empresa';
   const companySubtitle =
@@ -66,7 +93,7 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
   function openItem(item: MenuItem) {
     // Itens sem tela não navegam (o site também impedia esses links).
     if (item.href === '#') return;
-    router.push(item.href);
+    router.push(item.href as Href);
   }
 
   function handleSignOut() {
