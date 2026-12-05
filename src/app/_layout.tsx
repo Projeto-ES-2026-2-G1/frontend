@@ -16,6 +16,7 @@ import {
 } from '@expo-google-fonts/outfit';
 import { queryClient } from '@shared/api';
 import { AccountProvider } from '@features/accounts';
+import { CategoryProvider } from '@features/categories';
 import { CompanyProvider } from '@features/companies';
 
 // A tela só é montada com as fontes carregadas, então a splash pode
@@ -48,8 +49,10 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <CompanyProvider>
           <AccountProvider>
-            <Stack screenOptions={{ headerShown: false }} />
-            <StatusBar style="auto" />
+            <CategoryProvider>
+              <Stack screenOptions={{ headerShown: false }} />
+              <StatusBar style="auto" />
+            </CategoryProvider>
           </AccountProvider>
         </CompanyProvider>
       </QueryClientProvider>
