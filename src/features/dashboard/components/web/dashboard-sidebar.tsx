@@ -67,6 +67,12 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
     router.push(item.href);
   }
 
+  function handleSignOut() {
+    logOut();
+    // Equivalente ao `location.href = 'login.html'` do menu.js.
+    router.replace('/login');
+  }
+
   const menuItems = MENU_ITEMS.map(({ href, label, Icon }) => {
     const isCurrent = itemIsCurrent(href);
 
@@ -114,6 +120,17 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
       >
         <Text style={[styles.brand, styles.brandCompact]}>{BRAND}</Text>
         {navList}
+        <Pressable
+          style={({ pressed }) => [
+            styles.signOutCompact,
+            pressed && styles.navItemPressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Sair da conta"
+          onPress={handleSignOut}
+        >
+          <Text style={styles.signOutCompactText}>Sair</Text>
+        </Pressable>
       </ScrollView>
     );
   }
@@ -140,11 +157,8 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
         <Pressable
           style={styles.signOut}
           accessibilityRole="button"
-          onPress={() => {
-            logOut();
-            // Equivalente ao `location.href = 'login.html'` do menu.js.
-            router.replace('/login');
-          }}
+          accessibilityLabel="Sair da conta"
+          onPress={handleSignOut}
         >
           {({ pressed }) => (
             <Text style={[styles.signOutText, pressed && styles.signOutTextPressed]}>
@@ -280,5 +294,18 @@ const styles = StyleSheet.create({
   signOutTextPressed: {
     // Equivalente ao `.perfil__sair:hover`.
     textDecorationLine: 'underline',
+  },
+  signOutCompact: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  signOutCompactText: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 13,
+    color: BrandColors.white,
   },
 });
