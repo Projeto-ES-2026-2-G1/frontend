@@ -18,6 +18,7 @@ import { colors, FontFamily, radius, shadow } from '@shared/constants';
 import {
   MIN_PASSWORD_LENGTH,
   validateCadastro,
+  REQUIRED_FIELDS,
   type CadastroForm,
 } from '../../validation';
 
@@ -47,9 +48,8 @@ export function CadastroScreenMobile({ onGoToLogin, onSuccess }: CadastroScreenM
   const [loading, setLoading] = useState(false);
 
   const errors = useMemo(() => validateCadastro(form), [form]);
-  const isEmpty = Object.values(form).some((v) => !v.trim());
+  const canSubmit = REQUIRED_FIELDS.every((k) => form[k].trim() !== '');
 
-  // Props em comum de todos os campos: valor, alteração, blur e erro.
   const bind = (key: keyof CadastroForm) => ({
     value: form[key],
     onChangeText: (v: string) => setForm((prev) => ({ ...prev, [key]: v })),
@@ -172,7 +172,7 @@ export function CadastroScreenMobile({ onGoToLogin, onSuccess }: CadastroScreenM
             <PrimaryButton
               title="Criar conta"
               onPress={handleSubmit}
-              disabled={isEmpty}
+              disabled={!canSubmit}
               loading={loading}
             />
 

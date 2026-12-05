@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useEffect, useState, type ReactNode } from 'react';
 import {
   Animated,
   Modal,
@@ -6,9 +6,10 @@ import {
   StyleSheet,
   View,
   useWindowDimensions,
+  useAnimatedValue,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors as theme, radius, shadow } from '@shared';
+import { colors as theme } from '@shared';
 
 const colors = {
   ...theme,
@@ -33,22 +34,23 @@ export interface SideDrawerProps {
 export function SideDrawer({ visible, onClose, children, footer }: SideDrawerProps) {
   const { width } = useWindowDimensions();
   const w = Math.min(width * 0.78, 320);
-  const x = useRef(new Animated.Value(-w)).current;
+  const x = useAnimatedValue(-w);
   const [mounted, setMounted] = useState(visible);
 
   useEffect(() => {
-    if (visible) setMounted(true);
-    Animated.timing(x, {
+    const animation = Animated.timing(x, {
       toValue: visible ? 0 : -w,
       duration: 220,
       useNativeDriver: true,
-    }).start(() => {
-      if (!visible) setMounted(false);
     });
+    animation.start(({ finished }) => {
+      if (finished && !visible) setMounted(false);
+    });
+    return () => animation.stop();
   }, [visible, w, x]);
 
   return (
-    <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible={visible || mounted} onShow={() => setMounted(true)} transparent animationType="none" onRequestClose={onClose}>
       <View style={styles.root}>
         <Animated.View
           style={[

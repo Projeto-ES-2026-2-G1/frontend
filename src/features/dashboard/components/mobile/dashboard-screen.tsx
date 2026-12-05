@@ -649,6 +649,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  bell: { padding: 8 },
   onPrimary: { color: theme.primarySoft},
   primary: { color: theme.primary },
 

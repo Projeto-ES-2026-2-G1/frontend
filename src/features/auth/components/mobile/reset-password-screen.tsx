@@ -64,7 +64,7 @@ export function ResetPasswordScreen() {
       return;
     }
 
-    if (!token || typeof token !== 'string') {
+    if (typeof token !== 'string' || !token.trim()) {
       setServiceError(
         'Código de recuperação inválido. Solicite uma nova recuperação de senha.'
       );
