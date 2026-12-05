@@ -12,13 +12,7 @@ import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { logOut } from '@features/auth/service';
 import { BottomTabBar } from '@features/dashboard';
-import {
-  ActionSheet,
-  AppDrawer,
-  Logo,
-  LogoText,
-  type ActionSheetOption,
-} from '@shared/components';
+import { ActionSheet, AppDrawer, AppHeader, type ActionSheetOption, } from '@shared/components';
 import { colors, radius, shadow } from '@shared/constants';
 import { useContas } from '../../hooks/use-contas';
 import type { Conta, FiltroConta } from '../../types/contas';
@@ -35,7 +29,7 @@ const CONTA_OPTIONS: ActionSheetOption<ContaAction>[] = [
 ];
 
 const CREATE_OPTIONS: ActionSheetOption<'criar'>[] = [
-  { key: 'criar', label: 'Criar conta', icon: 'plus-circle' },
+  { key: 'criar', label: 'Adicionar conta', icon: 'plus-circle' },
 ];
 
 export interface ContasScreenMobileProps {
@@ -93,15 +87,7 @@ export function ContasScreenMobile({
 
   const header = (
     <View>
-      <View style={s.headerRow}>
-        <TouchableOpacity
-          onPress={() => setMenuOpen(true)}
-          accessibilityLabel="Abrir menu"
-        >
-          <Logo size={44} />
-        </TouchableOpacity>
-        <LogoText size={26} style={{ marginLeft: 10 }} />
-      </View>
+      <AppHeader onLogoPress={() => setMenuOpen(true)} />
 
       <Text style={s.title}>Contas</Text>
       <Text style={s.subtitle}>Gerencie todas as suas contas em um só lugar</Text>
@@ -216,13 +202,13 @@ const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   list: { paddingHorizontal: 24, paddingBottom: 24 },
 
-  headerRow: { flexDirection: 'row', alignItems: 'center', marginTop: 20 },
   title: {
     fontSize: 28,
     fontWeight: '800',
     color: colors.primary,
     marginTop: 36,
   },
+  
   subtitle: { fontSize: 14, color: colors.textMuted, marginTop: 6 },
 
   search: {

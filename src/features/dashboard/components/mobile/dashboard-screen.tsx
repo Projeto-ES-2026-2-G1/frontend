@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import { AppDrawer, Logo, LogoText } from '@shared/components';
+import { AppDrawer, AppHeader } from '@shared/components';
 import { colors as theme, radius, shadow } from '@shared';
 import { formatCurrency, formatMonthYear } from '@shared/utils/formatters';
 import { logOut } from '@/features/auth';
@@ -121,30 +121,6 @@ function buildKpis(overview: DashboardOverview, caption: string): Kpi[] {
 /* ------------------------------------------------------------------ */
 /* Peças da tela                                                       */
 /* ------------------------------------------------------------------ */
-function Header({
-  onLogoPress,
-  onAddPress,
-}: {
-  onLogoPress: () => void;
-  onAddPress: () => void;
-}) {
-  return (
-    <View style={s.headerRow}>
-      <TouchableOpacity onPress={onLogoPress} accessibilityLabel="Abrir menu">
-        <Logo size={44} />
-      </TouchableOpacity>
-      <LogoText size={26} style={{ marginLeft: 10 }} />
-      <TouchableOpacity
-        style={s.addButton}
-        onPress={onAddPress}
-        activeOpacity={0.85}
-        accessibilityLabel="Novo lançamento"
-      >
-        <Feather name="plus" size={22} color={colors.card} />
-      </TouchableOpacity>
-    </View>
-  );
-}
 
 function KpiCarousel({ kpis }: { kpis: Kpi[] }) {
   const [index, setIndex] = useState(0);
@@ -349,9 +325,18 @@ export function DashboardScreenMobile({
         showsVerticalScrollIndicator={false}
       >
         <View style={s.mx}>
-          <Header
+          <AppHeader
             onLogoPress={() => setMenuOpen(true)}
-            onAddPress={() => setAddOpen(true)}
+            right={
+              <TouchableOpacity
+                style={s.addButton}
+                onPress={() => setAddOpen(true)}
+                activeOpacity={0.85}
+                accessibilityLabel="Novo lançamento"
+              >
+                <Feather name="plus" size={22} color={colors.card} />
+              </TouchableOpacity>
+            }
           />
           <Text style={s.hello}>Olá, bem-vindo de volta</Text>
           <Text style={s.subtitle}>Resumo financeiro de {monthYear}</Text>
@@ -420,12 +405,6 @@ const s = StyleSheet.create({
   onPrimary: { color: colors.card },
   primary: { color: theme.primary },
 
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 20,
-  },
   addButton: {
     width: 40,
     height: 40,

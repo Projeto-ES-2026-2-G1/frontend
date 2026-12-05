@@ -19,7 +19,7 @@ import type {
   CashFlowPeriod,
   OverviewEntry,
 } from '@features/dashboard/types/overview';
-import { AppDrawer, Card, Logo, LogoText } from '@shared/components';
+import { AppDrawer, AppHeader, Card } from '@shared/components';
 import { colors, radius, shadow } from '@shared/constants';
 import { formatCurrency, formatMonthYear } from '@shared/utils/formatters';
 import { useContaCashFlow, useContaDetalhe } from '../../hooks/use-contas';
@@ -152,15 +152,7 @@ export function ContaDetalheScreenMobile({
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={s.headerRow}>
-          <TouchableOpacity
-            onPress={() => setMenuOpen(true)}
-            accessibilityLabel="Abrir menu"
-          >
-            <Logo size={44} />
-          </TouchableOpacity>
-          <LogoText size={26} style={{ marginLeft: 10 }} />
-        </View>
+        <AppHeader onLogoPress={() => setMenuOpen(true)} />
 
         <View style={[s.row, s.titleRow]}>
           <IconButton icon="arrow-left" label="Voltar" onPress={handleBack} />
@@ -250,8 +242,8 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   between: { justifyContent: 'space-between' },
 
-  headerRow: { flexDirection: 'row', alignItems: 'center', marginTop: 20 },
   titleRow: { marginTop: 24, gap: 12 },
+  
   iconBtn: {
     width: 36,
     height: 36,
@@ -261,6 +253,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+
   title: { flex: 1, fontSize: 24, fontWeight: '800', color: colors.primary },
   balance: { fontSize: 22, fontWeight: '800', color: colors.text },
 
