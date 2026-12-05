@@ -1,3 +1,8 @@
+import {
+  buildApiUrl,
+  getApiBaseUrl,
+  registerAuthHeaderProvider,
+} from '@shared/api/api-config';
 import type { AuthSession, AuthUser } from '../types';
 import { clearDpopKeyPair, createDpopProof } from './dpop';
 
@@ -47,12 +52,7 @@ function parseStoredSession(raw: string | null): AuthSession | null {
 }
 
 export function getAuthApiBaseUrl(): string | null {
-  const mode = process.env.EXPO_PUBLIC_API_MODE?.trim().toLowerCase();
-  if (mode === 'mock') return null;
-
-  const raw = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (!raw) return null;
-  return raw.replace(/\/+$/, '');
+  return getApiBaseUrl();
 }
 
 /**
@@ -60,13 +60,7 @@ export function getAuthApiBaseUrl(): string | null {
  * caso `EXPO_PUBLIC_API_URL` já termine em `/api`.
  */
 export function buildAuthApiUrl(baseUrl: string, apiPath: string): string {
-  const normalizedBase = baseUrl.replace(/\/+$/, '');
-  const normalizedPath = apiPath.startsWith('/') ? apiPath : `/${apiPath}`;
-
-  if (normalizedBase.endsWith('/api') && normalizedPath.startsWith('/api/')) {
-    return `${normalizedBase}${normalizedPath.slice(4)}`;
-  }
-  return `${normalizedBase}${normalizedPath}`;
+  return buildApiUrl(baseUrl, apiPath);
 }
 
 /**
@@ -172,3 +166,11 @@ export async function buildAuthHeaders(
 
   return headers;
 }
+
+registerAuthHeaderProvider(async (method, url) => {
+  const token = getAuthToken();
+  if (!token) {
+    return null;
+  }
+  return buildAuthHeaders(method, url, token);
+});

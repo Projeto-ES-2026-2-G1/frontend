@@ -587,3 +587,39 @@ export async function deleteAccount(id: string, userId?: string): Promise<void> 
 
   writeLocalAccounts(current.filter((account) => account.id !== id));
 }
+
+/**
+ * Ajusta o saldo atual e a contagem de lançamentos de uma conta no armazenamento local/mock
+ * após criação, atualização ou exclusão de receitas, despesas ou transferências.
+ */
+export function applyLocalAccountBalanceDelta(
+  accountId: string,
+  balanceDelta: number,
+  transactionsCountDelta = 0
+): BankAccount | null {
+  const current = readLocalAccounts();
+  let updatedAccount: BankAccount | null = null;
+
+  const next = current.map((account) => {
+    if (account.id !== accountId) {
+      return account;
+    }
+
+    const nextCount = Math.max(0, account.transactionsCount + transactionsCountDelta);
+    updatedAccount = {
+      ...account,
+      currentBalance: roundCurrency(account.currentBalance + balanceDelta),
+      transactionsCount: nextCount,
+      hasTransactions: nextCount > 0,
+      updatedAt: new Date().toISOString(),
+    };
+    return updatedAccount;
+  });
+
+  if (!updatedAccount) {
+    return null;
+  }
+
+  writeLocalAccounts(next);
+  return updatedAccount;
+}
