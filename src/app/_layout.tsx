@@ -18,6 +18,7 @@ import { queryClient } from '@shared/api';
 import { AccountProvider } from '@features/accounts';
 import { CategoryProvider } from '@features/categories';
 import { CompanyProvider } from '@features/companies';
+import { TransactionProvider } from '@features/transactions';
 
 // A tela só é montada com as fontes carregadas, então a splash pode
 // ficar visível até lá.
@@ -50,8 +51,10 @@ export default function RootLayout() {
         <CompanyProvider>
           <AccountProvider>
             <CategoryProvider>
-              <Stack screenOptions={{ headerShown: false }} />
-              <StatusBar style="auto" />
+              <TransactionProvider>
+                <Stack screenOptions={{ headerShown: false }} />
+                <StatusBar style="auto" />
+              </TransactionProvider>
             </CategoryProvider>
           </AccountProvider>
         </CompanyProvider>

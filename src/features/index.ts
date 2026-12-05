@@ -5,3 +5,4 @@ export * from './companies';
 export * from './dashboard';
 export * from './home';
 export * from './cadastro';
+export * from './transactions';
