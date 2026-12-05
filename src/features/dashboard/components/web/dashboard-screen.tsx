@@ -251,6 +251,7 @@ export function DashboardScreen() {
                 companyId={context === 'empresa' ? activeCompany?.id ?? null : null}
                 transactions={recentTransactions}
                 searchQuery={searchQuery}
+                onPressViewAll={() => router.push('/fluxo-de-caixa')}
                 onSelectTransaction={handleSelectRecent}
               />
             }
