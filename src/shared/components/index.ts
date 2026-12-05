@@ -7,3 +7,4 @@ export * from './logo-text';
 export * from './ui/segmented-control';
 export * from './ui/action-sheet';
 export * from './app-drawer';
+export * from './ui/card';

@@ -1,5 +1,12 @@
+import { router } from 'expo-router';
 import { ContasScreen } from '@features/contas';
 
 export default function ContasRoute() {
-  return <ContasScreen />;
+  return (
+    <ContasScreen
+      onVisualizar={(conta) =>
+        router.push({ pathname: '/conta/[id]', params: { id: conta.id } })
+      }
+    />
+  );
 }
