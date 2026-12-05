@@ -9,6 +9,7 @@ import {
   syncInitialCompanyLocally,
 } from '@features/companies/service';
 import { clearLocalTransactionsCache } from '@features/transactions/service/transaction-storage';
+import { clearLocalTransfersCache } from '@features/transactions/service/transfer-storage';
 import type {
   AccessTokenIssueResponse,
   AuthAdapter,
@@ -95,6 +96,7 @@ export function clearAuthSession(): void {
   clearLocalCompaniesCache();
   clearLocalAccountsCache();
   clearLocalTransactionsCache();
+  clearLocalTransfersCache();
   removeAuthSessionStorage();
   queryClient.clear();
 }
