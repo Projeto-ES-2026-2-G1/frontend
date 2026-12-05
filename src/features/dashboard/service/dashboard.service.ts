@@ -1,5 +1,4 @@
 import type {
-  Company,
   DashboardFilter,
   DashboardOverview,
   MonthlyCashFlow,
@@ -37,11 +36,6 @@ export function createEmptyOverview(): DashboardOverview {
     entries: [],
     expensesByCategory: [],
   };
-}
-
-// TODO: trocar pela chamada à API que lista as empresas do usuário.
-export async function fetchCompanies(): Promise<Company[]> {
-  return [];
 }
 
 // TODO: trocar pela chamada à API do resumo, enviando o filtro

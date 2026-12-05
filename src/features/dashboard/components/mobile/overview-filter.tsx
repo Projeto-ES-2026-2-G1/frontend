@@ -24,12 +24,7 @@ type OverviewFilterProps = {
 
 export function OverviewFilter({ value, companies, onChange }: OverviewFilterProps) {
   function select(scope: OverviewScope) {
-    if (scope !== 'company') {
-      onChange({ scope });
-      return;
-    }
-    const preferred = companies.find((c) => c.isPrimary) ?? companies[0];
-    onChange({ scope: 'company', companyId: value.companyId ?? preferred?.id });
+    onChange({ scope });
   }
 
   return (

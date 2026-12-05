@@ -27,7 +27,6 @@ import { logOut } from '@/features/auth';
 import { router } from 'expo-router';
 import {
   useCashFlow,
-  useCompanies,
   useOverview,
 } from '../../hooks/use-dashboard-data';
 import {
@@ -43,6 +42,8 @@ import type {
   MonthlyCashFlow,
   OverviewEntry,
 } from '../../types/overview';
+import { useCompanies } from '@features/companies/context';
+import { ActiveCompanySelector } from '@features/companies/components/mobile/company-controls';
 import { OverviewFilter } from './overview-filter';
 import { QuickActionsMenu, type QuickAction } from './quick-actions-menu';
 
@@ -61,8 +62,6 @@ type Kpi = {
   highlight?: boolean;
   color?: boolean;
 };
-
-const NO_COMPANIES: Company[] = [];
 
 const DRAWER_SECTIONS: DrawerSection[] = [
   { items: [{ key: 'inicio', label: 'Início', icon: 'home' }] },
@@ -524,10 +523,11 @@ export function DashboardScreenMobile({
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  const [filter, setFilter] = useState<DashboardFilter>({ scope: 'personal' });
-
-  const { data: companiesData } = useCompanies();
-  const companies = companiesData ?? NO_COMPANIES;
+  const [scope, setScope] = useState<DashboardFilter['scope']>('personal');
+  const { companies, activeCompanyId, setActiveCompanyId } = useCompanies();
+  const filter = useMemo<DashboardFilter>(() => scope === 'company'
+    ? { scope, companyId: activeCompanyId ?? undefined }
+    : { scope }, [scope, activeCompanyId]);
 
   const { data } = useOverview(filter);
   const [period, setPeriod] = useState<CashFlowPeriod>(6);
@@ -563,6 +563,10 @@ export function DashboardScreenMobile({
       router.replace('/dashboard');
       return;
     }
+    if (key === 'empresas' && !onNavigate) {
+      router.push('/empresas');
+      return;
+    }
     onNavigate?.(key);
   }
 
@@ -590,6 +594,7 @@ export function DashboardScreenMobile({
             onLogoPress={() => setMenuOpen(true)}
             onAddPress={() => setAddOpen(true)}
           />
+          <ActiveCompanySelector />
           <Text style={s.hello}>Olá, bem-vindo de volta</Text>
           <Text style={s.subtitle}>Resumo financeiro de {monthYear}</Text>
           <View style={s.search}>
@@ -606,7 +611,10 @@ export function DashboardScreenMobile({
           <OverviewFilter
             value={filter}
             companies={companies}
-            onChange={setFilter}
+            onChange={next => {
+              setScope(next.scope);
+              if (next.companyId) setActiveCompanyId(next.companyId);
+            }}
           />
         </View>
 
