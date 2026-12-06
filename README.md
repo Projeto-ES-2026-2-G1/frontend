@@ -60,3 +60,10 @@ Join our community of developers creating universal apps.
 No primeiro acesso, o app abre `/selecao-categorias`. A seleção das categorias padrão é salva no dispositivo, por identificador de login. Para rever a seleção ou gerenciar categorias personalizadas, abra **Categorias** no menu lateral do painel (`/categorias`).
 
 Execute `npm test` para verificar o módulo de categorias. A suíte usa Vitest com a ponte SQLite e as chamadas HTTP simuladas. Para verificar a interface no aparelho, conclua o checklist, reabra o app com o mesmo login e confira a seleção salva. Depois crie, edite e exclua uma categoria personalizada em **Categorias**.
+## Extrato mobile (F5.6)
+
+No painel, abra **Histórico** ou **Ver todos** em Últimos lançamentos. A busca, os chips e o filtro de categoria e período podem ser combinados. O saldo, as receitas e as despesas acompanham a lista exibida. Toque em **Todos** para limpar o recorte.
+
+Cada lançamento permite editar ou excluir após confirmação. Para verificar manualmente, filtre por categoria, edite o valor de um lançamento e confira os totais. Cancele uma exclusão e confira se o lançamento permanece; depois confirme a exclusão e confira a lista e o saldo novamente.
+
+Execute `npm test` para rodar os testes do extrato, incluindo filtros, período inválido, compatibilidade das categorias e recálculo após alterações.

@@ -294,7 +294,7 @@ export async function updateTransaction(
   const bankAccountId = await resolveTargetBankAccountId(
     payload,
     userId,
-    existing.bankAccountId
+    existing.context === payload.context ? existing.bankAccountId : undefined
   );
 
   if (!isMockApiMode()) {
