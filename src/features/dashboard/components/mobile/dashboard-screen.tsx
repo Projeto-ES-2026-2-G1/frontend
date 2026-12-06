@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -14,13 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import {
-  Logo,
-  LogoText,
-  SegmentedControl,
-  SideDrawer,
-  type DrawerSection,
-} from '@shared/components';
+import { AppDrawer, AppHeader } from '@shared/components';
 import { colors as theme, radius, shadow } from '@shared';
 import { formatCurrency, formatMonthYear } from '@shared/utils/formatters';
 import { logOut } from '@/features/auth';
@@ -36,13 +30,13 @@ import {
 } from '../../service/dashboard.service';
 import type {
   CashFlowPeriod,
-  CategoryShare,
   Company,
   DashboardFilter,
   DashboardOverview,
-  MonthlyCashFlow,
-  OverviewEntry,
 } from '../../types/overview';
+import { CashFlowCard } from './cash-flow-card';
+import { CategoriesCard } from './categories-card';
+import { EntriesCard } from './entries-card';
 import { OverviewFilter } from './overview-filter';
 import { QuickActionsMenu, type QuickAction } from './quick-actions-menu';
 
@@ -64,37 +58,23 @@ type Kpi = {
 
 const NO_COMPANIES: Company[] = [];
 
-const DRAWER_SECTIONS: DrawerSection[] = [
-  { items: [{ key: 'inicio', label: 'Início', icon: 'home' }] },
-  {
-    title: 'Gerenciamento',
-    items: [
-      { key: 'empresas', label: 'Empresas', icon: 'briefcase' },
-      { key: 'contas', label: 'Contas', icon: 'credit-card' },
-      { key: 'categorias', label: 'Categorias', icon: 'tag' },
-    ],
-  },
-];
-
-const PERIOD_OPTIONS: { key: CashFlowPeriod; label: string }[] = [
-  { key: 3, label: '3 meses' },
-  { key: 6, label: '6 meses' },
-  { key: 12, label: '12 meses' },
-];
-
 const { width: SCREEN_W } = Dimensions.get('window');
 const H_PAD = 24;
 const KPI_W = SCREEN_W * 0.42;
 const KPI_GAP = 12;
-const LIST_MAX_H = 270;
-const CHART_H = 110;
-const COL_W = 60;
-const BAR_W = 16;
 
+/* ------------------------------------------------------------------ */
+/* Dados -> o que aparece na tela                                      */
+/* ------------------------------------------------------------------ */
 function variationCaption(pct: number | null): string {
   if (pct === null) return 'Sem comparação com o mês anterior';
   const sign = pct > 0 ? '+' : '';
   return `${sign}${pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% vs. mês anterior`;
+}
+
+function pendingCaption(count: number): string {
+  if (count === 0) return 'Nenhuma cobrança pendente';
+  return count === 1 ? '1 cobrança pendente' : `${count} cobranças pendentes`;
 }
 
 function balanceCaption(filter: DashboardFilter, companies: Company[]): string {
@@ -128,41 +108,19 @@ function buildKpis(overview: DashboardOverview, caption: string): Kpi[] {
       value: formatCurrency(summary.expenses),
       caption: variationCaption(summary.expensesVariationPct),
     },
+    {
+      id: 'receivable',
+      label: 'A receber',
+      value: formatCurrency(summary.receivable),
+      caption: pendingCaption(summary.pendingChargesCount),
+      color: true,
+    },
   ];
-}
-
-function formatEntryDate(iso: string): string {
-  const [, month, day] = iso.slice(0, 10).split('-');
-  return day && month ? `${day}/${month}` : iso;
 }
 
 /* ------------------------------------------------------------------ */
 /* Peças da tela                                                       */
 /* ------------------------------------------------------------------ */
-function Header({
-  onLogoPress,
-  onAddPress,
-}: {
-  onLogoPress: () => void;
-  onAddPress: () => void;
-}) {
-  return (
-    <View style={s.headerRow}>
-      <TouchableOpacity onPress={onLogoPress} accessibilityLabel="Abrir menu">
-        <Logo size={44} />
-      </TouchableOpacity>
-      <LogoText size={26} style={{ marginLeft: 10 }} />
-      <TouchableOpacity
-        style={s.addButton}
-        onPress={onAddPress}
-        activeOpacity={0.85}
-        accessibilityLabel="Novo lançamento"
-      >
-        <Feather name="plus" size={22} color={colors.card} />
-      </TouchableOpacity>
-    </View>
-  );
-}
 
 function KpiCarousel({ kpis }: { kpis: Kpi[] }) {
   const [index, setIndex] = useState(0);
@@ -235,228 +193,6 @@ function KpiCarousel({ kpis }: { kpis: Kpi[] }) {
   );
 }
 
-function CashFlowChart({
-  data,
-  period,
-  onPeriodChange,
-}: {
-  data: MonthlyCashFlow[];
-  period: CashFlowPeriod;
-  onPeriodChange: (period: CashFlowPeriod) => void;
-}) {
-  const scrollRef = useRef<ScrollView>(null);
-  const [width, setWidth] = useState(0);
-
-  const peak = Math.max(0, ...data.flatMap((c) => [c.income, c.expense]));
-  const hasData = peak > 0;
-  const barHeight = (value: number) =>
-    Math.max(3, hasData ? (value / peak) * CHART_H : 0);
-
-  const colW = Math.max(
-    COL_W,
-    width > 0 ? Math.floor(width / data.length) : 0,
-  );
-
-  return (
-    <View style={[s.card, s.mx]}>
-      <View style={s.rowBetween}>
-        <Text style={s.cardTitle}>Fluxo de caixa</Text>
-        <View style={s.row}>
-          <Legend color={colors.primary} label="Receitas" />
-          <Legend color={colors.primarySoft} label="Despesas" />
-        </View>
-      </View>
-
-      <View style={s.periodRow}>
-        <SegmentedControl
-          size="sm"
-          options={PERIOD_OPTIONS}
-          value={period}
-          onChange={onPeriodChange}
-        />
-      </View>
-
-      <View
-        accessibilityRole="image"
-        accessibilityLabel={
-          hasData
-            ? `Receitas e despesas dos últimos ${period} meses`
-            : `Receitas e despesas dos últimos ${period} meses, ainda sem movimentações`
-        }
-      >
-        <ScrollView
-          ref={scrollRef}
-          horizontal
-          nestedScrollEnabled
-          style={s.chart}
-          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-          onContentSizeChange={() =>
-            scrollRef.current?.scrollToEnd({ animated: false })
-          }
-        >
-          {data.map((c) => (
-            <View key={c.label} style={[s.chartCol, { width: colW }]}>
-              <View
-                style={[s.row, { alignItems: 'flex-end', height: CHART_H, gap: 4 }]}
-              >
-                <View
-                  style={[
-                    s.bar,
-                    {
-                      height: barHeight(c.income),
-                      backgroundColor: colors.primary,
-                      opacity: hasData ? 1 : 0.35,
-                    },
-                  ]}
-                />
-                <View
-                  style={[
-                    s.bar,
-                    {
-                      height: barHeight(c.expense),
-                      backgroundColor: colors.primarySoft,
-                      opacity: hasData ? 1 : 0.35,
-                    },
-                  ]}
-                />
-              </View>
-              <Text style={s.chartLabel}>{c.label}</Text>
-            </View>
-          ))}
-        </ScrollView>
-      </View>
-    </View>
-  );
-}
-
-const Legend = ({ color, label }: { color: string; label: string }) => (
-  <View style={[s.row, { marginLeft: 8 }]}>
-    <View
-      style={{
-        width: 7,
-        height: 7,
-        backgroundColor: color,
-        marginRight: 4,
-      }}
-    />
-    <Text style={{ fontSize: 9, color: colors.muted }}>{label}</Text>
-  </View>
-);
-
-const Tag = ({ label, negative }: { label: string; negative?: boolean }) => (
-  <View
-    style={[
-      s.tag,
-      { backgroundColor: negative ? colors.dangerTint : colors.primaryTint },
-    ]}
-  >
-    <Text
-      style={[s.tagText, { color: negative ? colors.danger : colors.success }]}
-    >
-      {label}
-    </Text>
-  </View>
-);
-
-function LatestEntries({
-  entries,
-  searching,
-}: {
-  entries: OverviewEntry[];
-  searching: boolean;
-}) {
-  return (
-    <View style={[s.card, s.mx]}>
-      <View style={[s.rowBetween, s.cardHeader]}>
-        <Text style={s.cardTitle}>Últimos lançamentos</Text>
-        {/* TODO: navegar para a lista completa de lançamentos. */}
-        <TouchableOpacity>
-          <Text style={s.link}>Ver todos</Text>
-        </TouchableOpacity>
-      </View>
-
-      {entries.length === 0 ? (
-        <Text style={s.empty}>
-          {searching
-            ? 'Nenhum lançamento encontrado.'
-            : 'Nenhum lançamento ainda. Toque em + para registrar.'}
-        </Text>
-      ) : (
-        <ScrollView
-          style={{ maxHeight: LIST_MAX_H }}
-          nestedScrollEnabled
-          showsVerticalScrollIndicator={false}
-        >
-          {entries.map((e, i) => {
-            const neg = e.amount < 0;
-            return (
-              <View key={e.id} style={[s.listItem, i > 0 && s.divider]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.itemTitle}>{e.title}</Text>
-                  <View style={[s.row, { marginTop: 4 }]}>
-                    <Tag label={e.category} negative={neg} />
-                    <Text style={s.itemDate}>{formatEntryDate(e.date)}</Text>
-                  </View>
-                </View>
-                <Text
-                  style={[
-                    s.amount,
-                    { color: neg ? colors.danger : colors.success },
-                  ]}
-                >
-                  {neg ? '- ' : '+ '}
-                  {formatCurrency(Math.abs(e.amount))}
-                </Text>
-              </View>
-            );
-          })}
-        </ScrollView>
-      )}
-    </View>
-  );
-}
-
-function ExpensesByCategory({ items }: { items: CategoryShare[] }) {
-  return (
-    <View style={[s.card, s.mx]}>
-      <Text style={[s.cardTitle, { marginBottom: 12 }]}>
-        Despesas por categoria
-      </Text>
-
-      {items.length === 0 ? (
-        <Text style={s.empty}>Sem despesas neste período.</Text>
-      ) : (
-        <ScrollView
-          style={{ maxHeight: LIST_MAX_H - 40 }}
-          nestedScrollEnabled
-          showsVerticalScrollIndicator={false}
-        >
-          {items.map((c, i) => (
-            <View key={c.name} style={{ marginBottom: 16 }}>
-              <View style={s.rowBetween}>
-                <Text style={s.catName}>{c.name}</Text>
-                <Text style={s.catPct}>{c.pct}%</Text>
-              </View>
-              <View style={s.track}>
-                <View
-                  style={[
-                    s.fill,
-                    {
-                      width: `${c.pct}%`,
-                      backgroundColor:
-                        i < 2 ? colors.primary : colors.primarySoft,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
-          ))}
-        </ScrollView>
-      )}
-    </View>
-  );
-}
-
 type TabKey = 'inicio' | 'mov' | 'rel' | 'perfil';
 const TABS: {
   key: TabKey;
@@ -473,9 +209,19 @@ export function BottomTabBar({
   active = 'inicio',
   onChange,
 }: {
-  active?: TabKey;
+  active?: TabKey | null;
   onChange?: (k: TabKey) => void;
 }) {
+  function handlePress(key: TabKey) {
+    if (key === active) return;
+    if (onChange) {
+      onChange(key);
+      return;
+    }
+    if (key === 'inicio') router.dismissTo('/dashboard');
+    // TODO: Histórico, Relatórios e Perfil ainda não têm tela.
+  }
+
   return (
     <SafeAreaView edges={['bottom']} style={s.tabBar}>
       {TABS.map((t) => {
@@ -484,7 +230,7 @@ export function BottomTabBar({
           <TouchableOpacity
             key={t.key}
             style={s.tab}
-            onPress={() => onChange?.(t.key)}
+            onPress={() => handlePress(t.key)}
           >
             <View
               style={[s.tabIcon, on && { backgroundColor: colors.primaryTint }]}
@@ -510,32 +256,34 @@ export function BottomTabBar({
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Tela                                                                */
+/* ------------------------------------------------------------------ */
 export type DashboardScreenMobileProps = {
   onLogout?: () => void;
-  onNavigate?: (key: string) => void;
   onQuickAction?: (action: QuickAction) => void;
 };
 
 export function DashboardScreenMobile({
   onLogout,
-  onNavigate,
   onQuickAction,
 }: DashboardScreenMobileProps) {
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [filter, setFilter] = useState<DashboardFilter>({ scope: 'personal' });
+  const [period, setPeriod] = useState<CashFlowPeriod>(6);
 
   const { data: companiesData } = useCompanies();
   const companies = companiesData ?? NO_COMPANIES;
 
   const { data } = useOverview(filter);
-  const [period, setPeriod] = useState<CashFlowPeriod>(6);
+  const emptyOverview = useMemo(() => createEmptyOverview(), []);
+  const overview = data ?? emptyOverview;
+
   const { data: cashFlowData } = useCashFlow(filter, period);
   const emptyCashFlow = useMemo(() => createEmptyCashFlow(period), [period]);
   const cashFlow = cashFlowData ?? emptyCashFlow;
-  const emptyOverview = useMemo(() => createEmptyOverview(), []);
-  const overview = data ?? emptyOverview;
 
   const kpis = useMemo(
     () => buildKpis(overview, balanceCaption(filter, companies)),
@@ -557,15 +305,6 @@ export function DashboardScreenMobile({
 
   const monthYear = formatMonthYear(new Date());
 
-  function handleSelectItem(key: string) {
-    setMenuOpen(false);
-    if (key === 'inicio') {
-      router.replace('/dashboard');
-      return;
-    }
-    onNavigate?.(key);
-  }
-
   function handleQuickAction(action: QuickAction) {
     setAddOpen(false);
     onQuickAction?.(action);
@@ -586,9 +325,18 @@ export function DashboardScreenMobile({
         showsVerticalScrollIndicator={false}
       >
         <View style={s.mx}>
-          <Header
+          <AppHeader
             onLogoPress={() => setMenuOpen(true)}
-            onAddPress={() => setAddOpen(true)}
+            right={
+              <TouchableOpacity
+                style={s.addButton}
+                onPress={() => setAddOpen(true)}
+                activeOpacity={0.85}
+                accessibilityLabel="Novo lançamento"
+              >
+                <Feather name="plus" size={22} color={colors.card} />
+              </TouchableOpacity>
+            }
           />
           <Text style={s.hello}>Olá, bem-vindo de volta</Text>
           <Text style={s.subtitle}>Resumo financeiro de {monthYear}</Text>
@@ -612,30 +360,32 @@ export function DashboardScreenMobile({
 
         <KpiCarousel kpis={kpis} />
         <View style={s.gap} />
-        <CashFlowChart data={cashFlow} period={period} onPeriodChange={setPeriod} />
+        <CashFlowCard
+          style={s.mx}
+          data={cashFlow}
+          period={period}
+          onPeriodChange={setPeriod}
+        />
         <View style={s.gap} />
-        <LatestEntries entries={entries} searching={term.length > 0} />
+        <EntriesCard
+          style={s.mx}
+          entries={entries}
+          emptyText={
+            term.length > 0
+              ? 'Nenhum lançamento encontrado.'
+              : 'Nenhum lançamento ainda. Toque em + para registrar.'
+          }
+        />
         <View style={s.gap} />
-        <ExpensesByCategory items={overview.expensesByCategory} />
+        <CategoriesCard style={s.mx} items={overview.expensesByCategory} />
         <View style={s.gap} />
       </ScrollView>
       <BottomTabBar />
-      <SideDrawer
+      <AppDrawer
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
-        sections={DRAWER_SECTIONS}
         activeKey="inicio"
-        onSelectItem={handleSelectItem}
-        footer={
-          <TouchableOpacity
-            style={s.logout}
-            onPress={handleLogout}
-            activeOpacity={0.7}
-          >
-            <Feather name="log-out" size={18} color={theme.primary} />
-            <Text style={s.logoutText}>Sair</Text>
-          </TouchableOpacity>
-        }
+        onLogout={handleLogout}
       />
       <QuickActionsMenu
         visible={addOpen}
@@ -652,21 +402,9 @@ const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   mx: { marginHorizontal: H_PAD },
   gap: { height: 20 },
-  row: { flexDirection: 'row', alignItems: 'center' },
-  rowBetween: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   onPrimary: { color: colors.card },
   primary: { color: theme.primary },
 
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 20,
-  },
   addButton: {
     width: 40,
     height: 40,
@@ -676,8 +414,6 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     ...shadow,
   },
-  logout: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logoutText: { fontSize: 14, fontWeight: '700', color: theme.primary },
 
   hello: {
     fontSize: 19,
@@ -733,56 +469,6 @@ const s = StyleSheet.create({
   },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#C9CEC9' },
   dotActive: { width: 16, backgroundColor: colors.primary },
-
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    padding: 16,
-    ...shadow,
-  },
-  cardHeader: {
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  cardTitle: { fontSize: 14, fontWeight: '700', color: colors.primary },
-  link: { fontSize: 11, fontWeight: '700', color: colors.primary },
-  empty: {
-    fontSize: 12,
-    color: colors.muted,
-    textAlign: 'center',
-    paddingVertical: 20,
-  },
-
-  chart: { marginTop: 16 },
-  periodRow: { marginTop: 12 },
-  chartCol: { alignItems: 'center' },
-  bar: { width: BAR_W, borderRadius: 2 },
-  chartLabel: { fontSize: 9, color: colors.muted, marginTop: 8 },
-
-  listItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    gap: 12,
-  },
-  divider: { borderTopWidth: 1, borderTopColor: colors.border },
-  itemTitle: { fontSize: 12, fontWeight: '600', color: colors.text },
-  itemDate: { fontSize: 9, color: colors.muted, marginLeft: 6 },
-  amount: { fontSize: 11, fontWeight: '700' },
-  tag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
-  tagText: { fontSize: 9, fontWeight: '700' },
-
-  catName: { fontSize: 12, color: colors.text },
-  catPct: { fontSize: 11, fontWeight: '700', color: colors.text },
-  track: {
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.track,
-    marginTop: 8,
-    overflow: 'hidden',
-  },
-  fill: { height: '100%', borderRadius: 3 },
 
   tabBar: {
     flexDirection: 'row',

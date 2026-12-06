@@ -15,15 +15,17 @@ type SegmentedControlProps<T extends string | number> = {
   value: T;
   onChange: (key: T) => void;
   size?: 'sm' | 'md';
+  tone?: 'page' | 'card';
 };
 
-const PADDING = 4;
+const PADDING = 3;
 
 export function SegmentedControl<T extends string | number>({
   options,
   value,
   onChange,
   size = 'md',
+  tone = 'page',
 }: SegmentedControlProps<T>) {
   const [width, setWidth] = useState(0);
   const [x] = useState(() => new Animated.Value(0));
@@ -43,7 +45,11 @@ export function SegmentedControl<T extends string | number>({
 
   return (
     <View
-      style={[styles.track, small && styles.trackSm]}
+      style={[
+        styles.track,
+        small && styles.trackSm,
+        tone === 'card' && styles.trackCard,
+      ]}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
     >
       {segmentW > 0 && (
@@ -87,31 +93,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: PADDING,
     borderRadius: radius.md,
-    backgroundColor: colors.border,
+    backgroundColor: colors.surface,
   },
   trackSm: { borderRadius: radius.sm },
-  // Sem `elevation`: no Android ela jogaria o retângulo por cima dos textos.
+  trackCard: { backgroundColor: colors.background },
   thumb: {
     position: 'absolute',
     top: PADDING,
     bottom: PADDING,
     left: PADDING,
-    borderRadius: radius.md - 2,
-    backgroundColor: colors.surface,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
+    borderRadius: radius.sm,
+    backgroundColor: colors.primarySoft,
   },
   thumbSm: { borderRadius: radius.sm - 2 },
   segment: {
     flex: 1,
-    height: 36,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
   segmentSm: { height: 28 },
-  text: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
+  text: { fontSize: 13, color: colors.text },
   textSm: { fontSize: 11 },
-  textActive: { fontWeight: '700', color: colors.primary },
+  textActive: { fontWeight: '700' },
 });
