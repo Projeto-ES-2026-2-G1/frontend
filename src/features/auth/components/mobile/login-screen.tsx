@@ -13,7 +13,7 @@ import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Logo, LogoText, PrimaryButton, TextField } from '@shared/components';
 import { colors, FontFamily, radius, shadow } from '@shared/constants';
-import { logIn } from '../../service';
+import { authenticateWithCredentials, getAuthApiBaseUrl, getAuthErrorMessage, logIn } from '../../service';
 
 export interface LoginScreenMobileProps {
   onLogin?: (login: string, password: string) => void;
@@ -32,12 +32,26 @@ export function LoginScreenMobile({
 
   const canSubmit = login.trim().length > 0 && password.length >= MIN_PASSWORD_LENGTH;
 
-  function handleLogin() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function handleLogin() {
     if (onLogin) {
       onLogin(login, password);
     } else {
-      logIn();
-      router.replace('/dashboard');
+      setBusy(true);
+      setError('');
+      try {
+        if (getAuthApiBaseUrl()) {
+          await authenticateWithCredentials({ identifier: login, password });
+        } else {
+          logIn({ userId: login.trim().toLowerCase() });
+        }
+        router.replace('/dashboard');
+      } catch (cause) {
+        setError(getAuthErrorMessage(cause));
+      } finally {
+        setBusy(false);
+      }
     }
   }
 
@@ -80,6 +94,7 @@ export function LoginScreenMobile({
               value={password}
               onChangeText={setPassword}
               autoCapitalize="none"
+              error={error}
               secureToggle
             />
 
@@ -87,7 +102,7 @@ export function LoginScreenMobile({
               <Text style={styles.forgotText}>Esqueci minha senha</Text>
             </TouchableOpacity>
 
-            <PrimaryButton title="Entrar" onPress={handleLogin} disabled={!canSubmit} />
+            <PrimaryButton title="Entrar" onPress={handleLogin} disabled={!canSubmit} loading={busy} />
 
             <Text style={styles.signup}>
               Não tem uma conta?{' '}

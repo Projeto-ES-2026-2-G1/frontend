@@ -526,6 +526,19 @@ export function DashboardScreenMobile({
 
   const monthYear = formatMonthYear(new Date());
 
+  function handleSelectItem(key: string) {
+    setMenuOpen(false);
+    if (key === 'inicio') {
+      router.replace('/dashboard');
+      return;
+    }
+    if (key === 'categorias' && !onNavigate) {
+      router.push('/categorias');
+      return;
+    }
+    onNavigate?.(key);
+  }
+
   function handleQuickAction(action: QuickAction) {
     setAddOpen(false);
     onQuickAction?.(action);
