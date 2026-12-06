@@ -369,8 +369,7 @@ function LatestEntries({
     <View style={[s.card, s.mx]}>
       <View style={[s.rowBetween, s.cardHeader]}>
         <Text style={s.cardTitle}>Últimos lançamentos</Text>
-        {/* TODO: navegar para a lista completa de lançamentos. */}
-        <TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ver todos os lançamentos" onPress={() => router.push('/fluxo-de-caixa')}>
           <Text style={s.link}>Ver todos</Text>
         </TouchableOpacity>
       </View>
@@ -619,7 +618,9 @@ export function DashboardScreenMobile({
         <ExpensesByCategory items={overview.expensesByCategory} />
         <View style={s.gap} />
       </ScrollView>
-      <BottomTabBar />
+      <BottomTabBar onChange={tab => {
+        if (tab === 'mov') router.push('/fluxo-de-caixa');
+      }} />
       <SideDrawer
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
