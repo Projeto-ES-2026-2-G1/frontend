@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ComponentType } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router, usePathname } from 'expo-router';
+import { router, useLocalSearchParams, usePathname, type Href } from 'expo-router';
 import { BrandColors, FontFamily } from '@shared';
 import { logOut } from '@features/auth';
 import { useCompanies } from '@features/companies/context';
@@ -9,6 +9,7 @@ import { getCompanyInitials } from '@features/companies/validation';
 import {
   AccountsIcon,
   CashFlowIcon,
+  CategoriesIcon,
   CompanyIcon,
   CustomersIcon,
   ExpenseIcon,
@@ -16,12 +17,22 @@ import {
   IncomeIcon,
   ReportIcon,
   SettingsIcon,
+  TransferIcon,
   type DashboardIconProps,
 } from './icons';
 
 interface MenuItem {
   /** Destino do item ("#" = ainda sem tela, como no site). */
-  href: '/dashboard' | '/empresas' | '#';
+  href:
+    | '/dashboard'
+    | '/fluxo-de-caixa'
+    | '/fluxo-de-caixa?type=INCOME'
+    | '/fluxo-de-caixa?type=EXPENSE'
+    | '/fluxo-de-caixa?type=TRANSFER'
+    | '/empresas'
+    | '/contas'
+    | '/categorias'
+    | '#';
   label: string;
   Icon: ComponentType<DashboardIconProps>;
 }
@@ -30,12 +41,17 @@ const BRAND = 'Gestão na Mão';
 
 const MENU_ITEMS: MenuItem[] = [
   { href: '/dashboard', label: 'Início', Icon: HomeIcon },
-  { href: '#', label: 'Receitas', Icon: IncomeIcon },
-  { href: '#', label: 'Despesas', Icon: ExpenseIcon },
-  { href: '#', label: 'Fluxo de caixa', Icon: CashFlowIcon },
+  { href: '/fluxo-de-caixa?type=INCOME', label: 'Receitas', Icon: IncomeIcon },
+  { href: '/fluxo-de-caixa?type=EXPENSE', label: 'Despesas', Icon: ExpenseIcon },
+  {
+    href: '/fluxo-de-caixa?type=TRANSFER',
+    label: 'Transferências',
+    Icon: TransferIcon,
+  },
+  { href: '/fluxo-de-caixa', label: 'Fluxo de caixa', Icon: CashFlowIcon },
   { href: '/empresas', label: 'Empresas', Icon: CompanyIcon },
-  // TODO: criar a tela de Contas (F4.4).
-  { href: '#', label: 'Contas', Icon: AccountsIcon },
+  { href: '/contas', label: 'Contas', Icon: AccountsIcon },
+  { href: '/categorias', label: 'Categorias', Icon: CategoriesIcon },
   { href: '#', label: 'Clientes', Icon: CustomersIcon },
   { href: '#', label: 'Relatórios', Icon: ReportIcon },
   { href: '#', label: 'Configurações', Icon: SettingsIcon },
@@ -52,8 +68,30 @@ export interface DashboardSidebarProps {
  */
 export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
   const pathname = usePathname();
+  const params = useLocalSearchParams<{ type?: string }>();
+  const activeFlowType = (
+    Array.isArray(params.type) ? params.type[0] : params.type
+  )
+    ?.trim()
+    .toUpperCase();
   const { activeCompany } = useCompanies();
-  const itemIsCurrent = (href: string) => href !== '#' && pathname === href;
+
+  const itemIsCurrent = (href: MenuItem['href']) => {
+    if (href === '#') return false;
+    if (pathname === '/fluxo-de-caixa') {
+      if (activeFlowType === 'INCOME') {
+        return href === '/fluxo-de-caixa?type=INCOME';
+      }
+      if (activeFlowType === 'EXPENSE') {
+        return href === '/fluxo-de-caixa?type=EXPENSE';
+      }
+      if (activeFlowType === 'TRANSFER') {
+        return href === '/fluxo-de-caixa?type=TRANSFER';
+      }
+      return href === '/fluxo-de-caixa';
+    }
+    return pathname === href;
+  };
 
   const companyName = activeCompany?.name ?? 'Nenhuma empresa';
   const companySubtitle =
@@ -65,7 +103,13 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
   function openItem(item: MenuItem) {
     // Itens sem tela não navegam (o site também impedia esses links).
     if (item.href === '#') return;
-    router.push(item.href);
+    router.push(item.href as Href);
+  }
+
+  function handleSignOut() {
+    logOut();
+    // Equivalente ao `location.href = 'login.html'` do menu.js.
+    router.replace('/login');
   }
 
   const menuItems = MENU_ITEMS.map(({ href, label, Icon }) => {
@@ -115,6 +159,17 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
       >
         <Text style={[styles.brand, styles.brandCompact]}>{BRAND}</Text>
         {navList}
+        <Pressable
+          style={({ pressed }) => [
+            styles.signOutCompact,
+            pressed && styles.navItemPressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Sair da conta"
+          onPress={handleSignOut}
+        >
+          <Text style={styles.signOutCompactText}>Sair</Text>
+        </Pressable>
       </ScrollView>
     );
   }
@@ -141,11 +196,8 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
         <Pressable
           style={styles.signOut}
           accessibilityRole="button"
-          onPress={() => {
-            logOut();
-            // Equivalente ao `location.href = 'login.html'` do menu.js.
-            router.replace('/login');
-          }}
+          accessibilityLabel="Sair da conta"
+          onPress={handleSignOut}
         >
           {({ pressed }) => (
             <Text style={[styles.signOutText, pressed && styles.signOutTextPressed]}>
@@ -281,5 +333,18 @@ const styles = StyleSheet.create({
   signOutTextPressed: {
     // Equivalente ao `.perfil__sair:hover`.
     textDecorationLine: 'underline',
+  },
+  signOutCompact: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  signOutCompactText: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 13,
+    color: BrandColors.white,
   },
 });

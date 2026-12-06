@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "simplimei",
+    "name": "SimpliMEI",
     "slug": "simplimei",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -31,7 +31,8 @@
           "image": "./assets/images/logo-simplimei.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,

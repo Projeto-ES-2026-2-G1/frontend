@@ -153,17 +153,27 @@ export function FeedbackBanner({
 interface SwitchNoticeProps {
   notice: string;
   linkLabel: string;
+  disabled?: boolean;
   onSwitch: () => void;
 }
 
 /** Frases "Ainda não tem conta? Criar conta" / "Já tem conta? Entrar". */
-export function SwitchNotice({ notice, linkLabel, onSwitch }: SwitchNoticeProps) {
+export function SwitchNotice({
+  notice,
+  linkLabel,
+  disabled = false,
+  onSwitch,
+}: SwitchNoticeProps) {
   return (
     <Text style={authCardStyles.switchNotice}>
       {notice}{' '}
       <Text
-        style={[authCardStyles.actionLinkText, authCardStyles.switchNoticeLink]}
-        onPress={onSwitch}
+        style={[
+          authCardStyles.actionLinkText,
+          authCardStyles.switchNoticeLink,
+          disabled && authCardStyles.actionLinkDisabled,
+        ]}
+        onPress={disabled ? undefined : onSwitch}
       >
         {linkLabel}
       </Text>
