@@ -54,3 +54,9 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+## Categorias no mobile (F4.7)
+
+No primeiro acesso, o app abre `/selecao-categorias`. A seleção das categorias padrão é salva no dispositivo, por identificador de login. Para rever a seleção ou gerenciar categorias personalizadas, abra **Categorias** no menu lateral do painel (`/categorias`).
+
+Execute `npm test` para verificar o módulo de categorias. A suíte usa Vitest com a ponte SQLite e as chamadas HTTP simuladas. Para verificar a interface no aparelho, conclua o checklist, reabra o app com o mesmo login e confira a seleção salva. Depois crie, edite e exclua uma categoria personalizada em **Categorias**.

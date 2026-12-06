@@ -22,6 +22,7 @@ export interface FinancialTransaction {
   date: string;
   description: string;
   category: string;
+  categoryId?: string;
   categoryType: TransactionCategoryType;
   context: TransactionContext;
   bankAccountId: string;

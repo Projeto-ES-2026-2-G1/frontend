@@ -563,6 +563,10 @@ export function DashboardScreenMobile({
       router.replace('/dashboard');
       return;
     }
+    if (key === 'categorias' && !onNavigate) {
+      router.push('/categorias');
+      return;
+    }
     onNavigate?.(key);
   }
 
