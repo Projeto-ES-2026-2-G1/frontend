@@ -88,10 +88,10 @@ export function TransactionProvider({ children }: TransactionProviderProps) {
     enabled: Boolean(authUserId),
   });
 
-  const invalidateRelatedQueries = useCallback(async () => {
+  const invalidateRelatedQueries = useCallback(async (includeTransfers = true) => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: transactionsQueryKey }),
-      queryClient.invalidateQueries({ queryKey: transfersQueryKey }),
+      includeTransfers && queryClient.invalidateQueries({ queryKey: transfersQueryKey }),
       queryClient.invalidateQueries({ queryKey: ACCOUNTS_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
     ]);
@@ -113,16 +113,22 @@ export function TransactionProvider({ children }: TransactionProviderProps) {
       existing: FinancialTransaction;
       payload: TransactionPayload;
     }) => updateTransactionRequest(existing, payload, resolvedUserId),
-    onSuccess: async () => {
-      await invalidateRelatedQueries();
+    onSuccess: async (updated, { existing }) => {
+      queryClient.setQueryData<FinancialTransaction[]>(transactionsQueryKey, previous =>
+        previous?.map(item => item.id === existing.id && item.type === existing.type ? updated : item)
+      );
+      await invalidateRelatedQueries(false);
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (transaction: FinancialTransaction) =>
       deleteTransactionRequest(transaction, resolvedUserId),
-    onSuccess: async () => {
-      await invalidateRelatedQueries();
+    onSuccess: async (_, deleted) => {
+      queryClient.setQueryData<FinancialTransaction[]>(transactionsQueryKey, previous =>
+        previous?.filter(item => item.id !== deleted.id || item.type !== deleted.type)
+      );
+      await invalidateRelatedQueries(false);
     },
   });
 
