@@ -21,7 +21,6 @@ import { logOut } from '@/features/auth';
 import { router } from 'expo-router';
 import {
   useCashFlow,
-  useCompanies,
   useOverview,
 } from '../../hooks/use-dashboard-data';
 import {
@@ -34,6 +33,8 @@ import type {
   DashboardFilter,
   DashboardOverview,
 } from '../../types/overview';
+import { useCompanies } from '@features/companies/context';
+import { ActiveCompanySelector } from '@features/companies/components/mobile/company-controls';
 import { CashFlowCard } from './cash-flow-card';
 import { CategoriesCard } from './categories-card';
 import { EntriesCard } from './entries-card';
@@ -56,7 +57,23 @@ type Kpi = {
   color?: boolean;
 };
 
-const NO_COMPANIES: Company[] = [];
+const DRAWER_SECTIONS: DrawerSection[] = [
+  { items: [{ key: 'inicio', label: 'Início', icon: 'home' }] },
+  {
+    title: 'Gerenciamento',
+    items: [
+      { key: 'empresas', label: 'Empresas', icon: 'briefcase' },
+      { key: 'contas', label: 'Contas', icon: 'credit-card' },
+      { key: 'categorias', label: 'Categorias', icon: 'tag' },
+    ],
+  },
+];
+
+const PERIOD_OPTIONS: { key: CashFlowPeriod; label: string }[] = [
+  { key: 3, label: '3 meses' },
+  { key: 6, label: '6 meses' },
+  { key: 12, label: '12 meses' },
+];
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const H_PAD = 24;
@@ -532,6 +549,8 @@ export function DashboardScreenMobile({
       router.replace('/dashboard');
       return;
     }
+    if (key === 'empresas' && !onNavigate) {
+      router.push('/empresas');
     if (key === 'categorias' && !onNavigate) {
       router.push('/categorias');
       return;
@@ -572,6 +591,7 @@ export function DashboardScreenMobile({
               </TouchableOpacity>
             }
           />
+          <ActiveCompanySelector />
           <Text style={s.hello}>Olá, bem-vindo de volta</Text>
           <Text style={s.subtitle}>Resumo financeiro de {monthYear}</Text>
           <View style={s.search}>
@@ -588,7 +608,10 @@ export function DashboardScreenMobile({
           <OverviewFilter
             value={filter}
             companies={companies}
-            onChange={setFilter}
+            onChange={next => {
+              setScope(next.scope);
+              if (next.companyId) setActiveCompanyId(next.companyId);
+            }}
           />
         </View>
 

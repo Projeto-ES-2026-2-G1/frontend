@@ -2,16 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuthUserId } from '@features/auth';
 import {
   fetchCashFlow,
-  fetchCompanies,
   fetchOverview,
   fetchWebDashboardMetrics,
   type WebDashboardQueryParams,
 } from '../service/dashboard.service';
 import type { CashFlowPeriod, DashboardFilter } from '../types/overview';
-
-export function useCompanies() {
-  return useQuery({ queryKey: ['companies'], queryFn: fetchCompanies });
-}
 
 export function useOverview(filter: DashboardFilter) {
   return useQuery({
