@@ -1,55 +1,56 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Redirect } from 'expo-router';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, FontFamily } from '@shared/constants';
-import { isLoggedIn } from '@features/auth';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import { colors } from '@shared/constants';
+import { PrimaryButton, SegmentedControl } from '@shared/components';
+import { isLoggedIn } from '../../../auth/service/auth-session';
+import { useCategories } from '../../context';
+import { getCategoryErrorMessage } from '../../service';
+import type { CategoryContext } from '../../types';
+import { getCategoryTransactionTypeLabel } from '../../validation';
+import { Action, contexts, s } from './category-ui';
 
-/**
- * Placeholder Mobile do checklist inicial de categorias (entrega dedicada em F4.7 / #53).
- */
 export function CategoryOnboardingScreenMobile() {
-  if (!isLoggedIn()) {
-    return <Redirect href="/login" />;
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const { activeStandardKeys, standardCategories, saveInitialSelection, isLoading, isMutating, error, reloadCategories } = useCategories();
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [context, setContext] = useState<CategoryContext>('COMPANY');
+  const [failure, setFailure] = useState('');
+  if (!isLoggedIn()) return <Redirect href="/login" />;
+  const selected = draft ?? activeStandardKeys;
+  async function save() {
+    try {
+      await saveInitialSelection(selected);
+      if (from === 'gestao' && router.canGoBack()) router.back();
+      else router.replace(from === 'gestao' ? '/categorias' : '/dashboard');
+    } catch (cause) {
+      setFailure(getCategoryErrorMessage(cause));
+    }
   }
-
-  return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.title}>Seleção inicial de categorias</Text>
-        <Text style={styles.subtitle}>
-          O checklist inicial Mobile será implementado na tarefa F4.7 (#53) reaproveitando o
-          serviço compartilhado de categorias.
-        </Text>
-      </View>
-    </SafeAreaView>
-  );
+  return <SafeAreaView style={s.safe}>
+    <ScrollView contentContainerStyle={s.content}>
+      {from === 'gestao' && <Action label="Voltar às categorias" disabled={isMutating} onPress={() => router.canGoBack() ? router.back() : router.replace('/categorias')} />}
+      <Text accessibilityRole="header" style={s.title}>Escolha suas categorias</Text>
+      <Text style={s.meta}>Marque as categorias que deseja ver nos lançamentos e filtros. Você pode alterar a seleção depois.</Text>
+      <SegmentedControl options={contexts} value={context} onChange={setContext} />
+      {isLoading && <ActivityIndicator color={colors.primary} />}
+      {error && <View><Text style={s.error}>{error}</Text><Action label="Tentar novamente" onPress={reloadCategories} /></View>}
+      {standardCategories.filter(item => item.context === context).map(item => {
+        const key = item.standardKey!;
+        const checked = selected.includes(key);
+        return <Pressable key={item.id} accessibilityRole="checkbox" accessibilityState={{ checked }}
+          disabled={isMutating} style={[s.card, s.row]} onPress={() => setDraft(previous => {
+            const keys = previous ?? activeStandardKeys;
+            return keys.includes(key) ? keys.filter(value => value !== key) : [...keys, key];
+          })}>
+          <Feather name={checked ? 'check-square' : 'square'} size={22} color={colors.primary} />
+          <View style={s.flex}><Text style={s.name}>{item.name}</Text><Text style={s.meta}>{getCategoryTransactionTypeLabel(item.transactionType)}</Text></View>
+        </Pressable>;
+      })}
+      {!!failure && <Text accessibilityRole="alert" style={s.error}>{failure}</Text>}
+      <PrimaryButton title="Salvar seleção" disabled={isLoading || !!error} loading={isMutating} onPress={save} />
+    </ScrollView>
+  </SafeAreaView>;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    gap: 10,
-  },
-  title: {
-    fontFamily: FontFamily.title,
-    fontSize: 24,
-    color: colors.primary,
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontFamily: FontFamily.body,
-    fontSize: 15,
-    lineHeight: 22,
-    color: colors.textMuted,
-    textAlign: 'center',
-    maxWidth: 320,
-  },
-});

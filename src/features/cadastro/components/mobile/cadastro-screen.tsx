@@ -63,7 +63,7 @@ export function CadastroScreenMobile({ onGoToLogin, onSuccess }: CadastroScreenM
     try {
       // TODO: integrar com o backend (criar conta) usando `form`.
       await new Promise((resolve) => setTimeout(resolve, 1500));
-      logIn();
+      logIn({ userId: form.email.trim().toLowerCase() });
       onSuccess?.();
     } finally {
       setLoading(false);

@@ -1,3 +1,6 @@
+import { allowMemoryFallback, categoryStorage } from './category-storage';
+import { readLocalTransactions, writeLocalTransactions } from '@features/transactions/service/transaction-storage';
+import type { FinancialTransaction } from '@features/transactions/types';
 import { isAxiosError } from 'axios';
 import { apiClient } from '@shared/api';
 import {
@@ -116,9 +119,7 @@ async function resolveAuthenticatedApiCall(
   return { url, headers };
 }
 
-function hasWebStorage(): boolean {
-  return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
-}
+
 
 function normalizeOptionalString(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -165,13 +166,13 @@ function normalizeTransactionType(value: unknown): CategoryTransactionType | nul
 }
 
 function readTransactionTypesMeta(): Record<string, CategoryTransactionType> {
-  if (!hasWebStorage()) {
+  if (!categoryStorage) {
     return { ...memoryTransactionTypesMeta };
   }
 
   try {
-    const raw = window.localStorage.getItem(CATEGORY_TYPES_META_STORAGE_KEY);
-    if (!raw) return { ...memoryTransactionTypesMeta };
+    const raw = categoryStorage.getItem(CATEGORY_TYPES_META_STORAGE_KEY);
+    if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return { ...memoryTransactionTypesMeta };
 
@@ -184,7 +185,8 @@ function readTransactionTypesMeta(): Record<string, CategoryTransactionType> {
     }
     memoryTransactionTypesMeta = result;
     return result;
-  } catch {
+  } catch (error) {
+    if (!allowMemoryFallback) throw error;
     return { ...memoryTransactionTypesMeta };
   }
 }
@@ -201,10 +203,11 @@ function writeTransactionTypeMeta(
   }
   memoryTransactionTypesMeta = current;
 
-  if (!hasWebStorage()) return;
+  if (!categoryStorage) return;
   try {
-    window.localStorage.setItem(CATEGORY_TYPES_META_STORAGE_KEY, JSON.stringify(current));
-  } catch {
+    categoryStorage.setItem(CATEGORY_TYPES_META_STORAGE_KEY, JSON.stringify(current));
+  } catch (error) {
+    if (!allowMemoryFallback) throw error;
     // Ignora erro de storage mantendo metadado em memória.
   }
 }
@@ -321,15 +324,15 @@ function ensureStandardCategoriesSeeded(categories: Category[]): Category[] {
 function readLocalCategories(): Category[] {
   const meta = readTransactionTypesMeta();
 
-  if (!hasWebStorage()) {
+  if (!categoryStorage) {
     return ensureStandardCategoriesSeeded(memoryCategories.map((item) => ({ ...item })));
   }
 
   try {
-    const stored = window.localStorage.getItem(CATEGORIES_STORAGE_KEY);
+    const stored = categoryStorage.getItem(CATEGORIES_STORAGE_KEY);
     if (!stored) {
       const defaults = buildDefaultStandardCategories();
-      window.localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(defaults));
+      categoryStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(defaults));
       memoryCategories = defaults.map((item) => ({ ...item }));
       return defaults;
     }
@@ -346,7 +349,8 @@ function readLocalCategories(): Category[] {
     const hydrated = ensureStandardCategoriesSeeded(normalized);
     memoryCategories = hydrated.map((item) => ({ ...item }));
     return hydrated;
-  } catch {
+  } catch (error) {
+    if (!allowMemoryFallback) throw error;
     return ensureStandardCategoriesSeeded(memoryCategories.map((item) => ({ ...item })));
   }
 }
@@ -355,15 +359,22 @@ function writeLocalCategories(categories: Category[]): Category[] {
   const sorted = ensureStandardCategoriesSeeded(categories);
   memoryCategories = sorted.map((item) => ({ ...item }));
 
-  if (hasWebStorage()) {
+  if (categoryStorage) {
     try {
-      window.localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(sorted));
-    } catch {
+      categoryStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(sorted));
+    } catch (error) {
+      if (!allowMemoryFallback) throw error;
       // Ignora erro de quota mantendo em memória.
     }
   }
 
   return sorted;
+}
+
+function usesCategory(transaction: FinancialTransaction, category: Category): boolean {
+  if (transaction.categoryId) return transaction.categoryId === category.id;
+  return transaction.categoryType === 'CUSTOM' && transaction.context === category.context &&
+    normalizeCategoryNameForComparison(transaction.category) === normalizeCategoryNameForComparison(category.name);
 }
 
 function generateLocalCategoryId(): string {
@@ -632,6 +643,14 @@ export async function updateCategory(
     updatedAt: now,
   };
 
+  // Os lançamentos anteriores à F4.7 guardam apenas o nome. Preserve o vínculo
+  // por ID antes de alterar o nome ou contexto, mantendo os dados históricos.
+  const transactions = readLocalTransactions();
+  if (transactions.some(item => !item.categoryId && usesCategory(item, existing))) {
+    writeLocalTransactions(transactions.map(item => !item.categoryId && usesCategory(item, existing)
+      ? { ...item, categoryId }
+      : item));
+  }
   writeTransactionTypeMeta(categoryId, payload.transactionType);
   writeLocalCategories(
     current.map((item) => (item.id === categoryId ? updatedCategory : item))
@@ -692,8 +711,9 @@ export async function deleteCategory(
     throw new StandardCategoryImmutableError('delete');
   }
 
-  if (categoryHasLinkedTransactions(existing)) {
-    throw new CategoryHasTransactionsError(existing.transactionsCount);
+  const linkedCount = readLocalTransactions().filter(item => usesCategory(item, existing)).length;
+  if (linkedCount || categoryHasLinkedTransactions(existing)) {
+    throw new CategoryHasTransactionsError(Math.max(linkedCount, existing.transactionsCount));
   }
 
   writeTransactionTypeMeta(category.id, null);
