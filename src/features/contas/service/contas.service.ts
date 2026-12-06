@@ -75,6 +75,11 @@ export async function updateConta(id: string, dados: ContaEdicao): Promise<Conta
   return toConta(atualizada);
 }
 
+export async function deleteConta(id: string): Promise<void> {
+  const removida = contasDaSessao().delete(id);
+  if (!removida) throw new Error('Conta não encontrada.');
+}
+
 /* ------------------- fim do armazenamento provisório -------------- */
 
 // TODO: trocar pela chamada à API do fluxo de caixa da conta.

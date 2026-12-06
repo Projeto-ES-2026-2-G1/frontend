@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CashFlowPeriod } from '@features/dashboard/types/overview';
 import {
   createConta,
+  deleteConta,
   fetchContaCashFlow,
   fetchContaDetalhe,
   fetchContas,
@@ -40,5 +41,16 @@ export function useUpdateConta(id: string) {
   return useMutation({
     mutationFn: (dados: ContaEdicao) => updateConta(id, dados),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['contas'] }),
+  });
+}
+
+export function useDeleteConta() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteConta,
+    onSuccess: (_data, id) => {
+      queryClient.removeQueries({ queryKey: ['contas', id] });
+      return queryClient.invalidateQueries({ queryKey: ['contas'] });
+    },
   });
 }

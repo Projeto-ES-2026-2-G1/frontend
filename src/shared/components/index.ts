@@ -11,3 +11,4 @@ export * from './ui/card';
 export * from './app-header';
 export * from './ui/select-field';
 export * from './ui/icon-button';
+export * from './ui/confirm-dialog';

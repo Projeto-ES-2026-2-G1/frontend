@@ -12,9 +12,9 @@ import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { logOut } from '@features/auth/service';
 import { BottomTabBar } from '@features/dashboard';
-import { ActionSheet, AppDrawer, AppHeader, type ActionSheetOption, } from '@shared/components';
+import { ActionSheet, AppDrawer, AppHeader, ConfirmDialog, type ActionSheetOption, } from '@shared/components';
 import { colors, radius, shadow } from '@shared/constants';
-import { useContas } from '../../hooks/use-contas';
+import { useContas, useDeleteConta } from '../../hooks/use-contas';
 import type { Conta, FiltroConta } from '../../types/contas';
 import { ContaAvatar } from './conta-avatar';
 
@@ -36,14 +36,12 @@ const CREATE_OPTIONS: ActionSheetOption<'criar'>[] = [
 export interface ContasScreenMobileProps {
   onVisualizar?: (conta: Conta) => void;
   onEditar?: (conta: Conta) => void;
-  onDeletar?: (conta: Conta) => void;
   onCriar?: () => void;
 }
 
 export function ContasScreenMobile({
   onVisualizar,
   onEditar,
-  onDeletar,
   onCriar,
 }: ContasScreenMobileProps) {
   const [busca, setBusca] = useState('');
@@ -51,6 +49,10 @@ export function ContasScreenMobile({
   const [contaMenu, setContaMenu] = useState<Conta | null>(null);
   const [menuCriar, setMenuCriar] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [contaParaExcluir, setContaParaExcluir] = useState<Conta | null>(null);
+  const [excluindo, setExcluindo] = useState(false);
+  const [erroExcluir, setErroExcluir] = useState<string | undefined>();
+  const { mutateAsync: deleteConta } = useDeleteConta();
 
   const { data } = useContas();
   const contas = data ?? NO_CONTAS;
@@ -69,10 +71,30 @@ export function ContasScreenMobile({
   function handleContaAction(action: ContaAction) {
     if (!contaMenu) return;
     const conta = contaMenu;
+
+    if (action === 'deletar') {
+      setErroExcluir(undefined);
+      setContaParaExcluir(conta);
+      return;
+    }
     setContaMenu(null);
     if (action === 'ver') onVisualizar?.(conta);
     if (action === 'editar') onEditar?.(conta);
-    if (action === 'deletar') onDeletar?.(conta);
+  }
+
+  async function handleConfirmarExclusao() {
+    if (!contaParaExcluir) return;
+    setExcluindo(true);
+    setErroExcluir(undefined);
+    try {
+      await deleteConta(contaParaExcluir.id);
+      setContaParaExcluir(null);
+      setContaMenu(null);
+    } catch {
+      setErroExcluir('Não foi possível excluir a conta. Tente novamente.');
+    } finally {
+      setExcluindo(false);
+    }
   }
 
   function handleCriar() {
@@ -184,6 +206,17 @@ export function ContasScreenMobile({
         title="Nova conta"
         options={CREATE_OPTIONS}
         onSelect={handleCriar}
+      />
+      <ConfirmDialog
+        visible={contaParaExcluir !== null}
+        title="Excluir conta?"
+        message={`A conta "${contaParaExcluir?.nome ?? ''}" será excluída permanentemente. Esta ação é irreversível.`}
+        confirmLabel="Excluir"
+        destructive
+        loading={excluindo}
+        error={erroExcluir}
+        onConfirm={handleConfirmarExclusao}
+        onCancel={() => setContaParaExcluir(null)}
       />
       <AppDrawer
         visible={menuOpen}
