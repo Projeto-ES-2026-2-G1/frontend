@@ -7,6 +7,7 @@ export default function ContasRoute() {
       onVisualizar={(conta) =>
         router.push({ pathname: '/conta/[id]', params: { id: conta.id } })
       }
+      onCriar={() => router.push('/adicionar-conta')}
     />
   );
 }

@@ -23,3 +23,11 @@ export interface ContaDetalhe extends Conta {
   entries: OverviewEntry[];
   expensesByCategory: CategoryShare[];
 }
+
+export interface NovaConta {
+  nome: string;
+  saldoInicial: number;
+  instituicao?: string;
+  tipo: TipoConta;
+  empresaId?: string;
+}

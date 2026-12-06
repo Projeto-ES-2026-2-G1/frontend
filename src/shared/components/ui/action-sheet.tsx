@@ -32,6 +32,8 @@ type ActionSheetProps<T extends string> = {
   title?: string;
   options: ActionSheetOption<T>[];
   onSelect: (key: T) => void;
+  selectedKey?: T;
+  emptyText?: string;
 };
 
 export function ActionSheet<T extends string>({
@@ -40,6 +42,8 @@ export function ActionSheet<T extends string>({
   title,
   options,
   onSelect,
+  selectedKey,
+  emptyText,
 }: ActionSheetProps<T>) {
   const insets = useSafeAreaInsets();
 
@@ -56,7 +60,6 @@ export function ActionSheet<T extends string>({
         onPress={onClose}
         accessibilityLabel="Fechar menu"
       >
-        {/* O Pressable interno impede que tocar na folha feche o menu. */}
         <Pressable
           style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}
           onPress={() => {}}
@@ -78,10 +81,17 @@ export function ActionSheet<T extends string>({
                   <Feather name={o.icon} size={18} color={tone.fg} />
                 </View>
                 <Text style={styles.optionLabel}>{o.label}</Text>
-                <Feather name="chevron-right" size={18} color={colors.textMuted} />
+                <Feather
+                  name={o.key === selectedKey ? 'check' : 'chevron-right'}
+                  size={18}
+                  color={o.key === selectedKey ? colors.primary : colors.textMuted}
+                />
               </TouchableOpacity>
             );
           })}
+          {options.length === 0 && emptyText ? (
+            <Text style={styles.empty}>{emptyText}</Text>
+          ) : null}
         </Pressable>
       </Pressable>
     </Modal>
@@ -133,5 +143,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: colors.text,
+  },
+  empty: { 
+    fontSize: 13, 
+    color: colors.textMuted, 
+    paddingVertical: 16 
   },
 });

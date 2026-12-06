@@ -145,7 +145,7 @@ export function ContasScreenMobile({
         ListEmptyComponent={
           <Text style={s.empty}>
             {contas.length === 0
-              ? 'Nenhuma conta cadastrada ainda. Toque em + para criar.'
+              ? 'Nenhuma conta cadastrada ainda. Toque em + para adicionar.'
               : 'Nenhuma conta encontrada.'}
           </Text>
         }

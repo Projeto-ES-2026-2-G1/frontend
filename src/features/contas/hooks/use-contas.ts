@@ -1,6 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CashFlowPeriod } from '@features/dashboard/types/overview';
 import {
+  createConta,
   fetchContaCashFlow,
   fetchContaDetalhe,
   fetchContas,
@@ -21,5 +22,13 @@ export function useContaCashFlow(id: string, months: CashFlowPeriod) {
   return useQuery({
     queryKey: ['contas', id, 'cash-flow', months],
     queryFn: () => fetchContaCashFlow(id, months),
+  });
+}
+
+export function useCreateConta() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createConta,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['contas'] }),
   });
 }
