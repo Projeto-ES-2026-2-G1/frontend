@@ -7,6 +7,7 @@ export interface Conta {
   id: string;
   nome: string;
   tipo: TipoConta;
+  imageUri?: string;
 }
 
 export interface ContaSummary {
@@ -18,7 +19,9 @@ export interface ContaSummary {
 
 export interface ContaDetalhe extends Conta {
   saldo: number;
-  instituicao: string;
+  saldoInicial: number;
+  instituicao?: string;
+  empresaId?: string;
   summary: ContaSummary;
   entries: OverviewEntry[];
   expensesByCategory: CategoryShare[];
@@ -31,3 +34,5 @@ export interface NovaConta {
   tipo: TipoConta;
   empresaId?: string;
 }
+
+export type ContaEdicao = NovaConta & { imageUri?: string };

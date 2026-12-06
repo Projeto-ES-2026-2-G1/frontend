@@ -19,7 +19,7 @@ import type {
   CashFlowPeriod,
   OverviewEntry,
 } from '@features/dashboard/types/overview';
-import { AppDrawer, AppHeader, Card } from '@shared/components';
+import { AppDrawer, AppHeader, Card, IconButton } from '@shared/components';
 import { colors, radius, shadow } from '@shared/constants';
 import { formatCurrency, formatMonthYear } from '@shared/utils/formatters';
 import { useContaCashFlow, useContaDetalhe } from '../../hooks/use-contas';
@@ -36,27 +36,6 @@ function variationCaption(pct: number | null): string {
 /* ------------------------------------------------------------------ */
 /* Peças da tela                                                       */
 /* ------------------------------------------------------------------ */
-function IconButton({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: keyof typeof Feather.glyphMap;
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity
-      style={s.iconBtn}
-      onPress={onPress}
-      activeOpacity={0.7}
-      accessibilityLabel={label}
-    >
-      <Feather name={icon} size={18} color={colors.text} />
-    </TouchableOpacity>
-  );
-}
-
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={[s.infoRow, s.between]}>
@@ -174,7 +153,7 @@ export function ContaDetalheScreenMobile({
         </View>
 
         <InfoRow label="Tipo:" value={conta.tipo} />
-        <InfoRow label="Instituição financeira:" value={conta.instituicao} />
+        <InfoRow label="Instituição financeira:" value={conta.instituicao ?? 'Não informada'} />
         <TouchableOpacity
           style={[s.infoRow, s.between]}
           onPress={onExtrato}

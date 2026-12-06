@@ -1,7 +1,7 @@
 import { getSessionId } from '@features/auth/service';
 import { createEmptyCashFlow } from '@features/dashboard/service/dashboard.service';
 import type { MonthlyCashFlow } from '@features/dashboard/types/overview';
-import type { Conta, ContaDetalhe, NovaConta } from '../types/contas';
+import type { Conta, ContaDetalhe, ContaEdicao, NovaConta } from '../types/contas';
 
 /* ------------------------------------------------------------------ */
 /* ARMAZENAMENTO PROVISÓRIO: só vale enquanto a sessão está aberta.    */
@@ -21,12 +21,12 @@ function contasDaSessao(): Map<string, ContaDetalhe> {
   return sessionContas;
 }
 
+function toConta({ id, nome, tipo, imageUri }: ContaDetalhe): Conta {
+  return { id, nome, tipo, imageUri };
+}
+
 export async function fetchContas(): Promise<Conta[]> {
-  return Array.from(contasDaSessao().values(), ({ id, nome, tipo }) => ({
-    id,
-    nome,
-    tipo,
-  }));
+  return Array.from(contasDaSessao().values(), toConta);
 }
 
 export async function fetchContaDetalhe(id: string): Promise<ContaDetalhe | null> {
@@ -40,7 +40,9 @@ export async function createConta(nova: NovaConta): Promise<Conta> {
     nome: nova.nome,
     tipo: nova.tipo,
     saldo: nova.saldoInicial,
-    instituicao: nova.instituicao ?? 'Não informada',
+    saldoInicial: nova.saldoInicial,
+    instituicao: nova.instituicao,
+    empresaId: nova.empresaId,
     summary: {
       income: 0,
       expenses: 0,
@@ -51,8 +53,28 @@ export async function createConta(nova: NovaConta): Promise<Conta> {
     expensesByCategory: [],
   };
   db.set(conta.id, conta);
-  return { id: conta.id, nome: conta.nome, tipo: conta.tipo };
+  return toConta(conta);
 }
+
+export async function updateConta(id: string, dados: ContaEdicao): Promise<Conta> {
+  const db = contasDaSessao();
+  const atual = db.get(id);
+  if (!atual) throw new Error('Conta não encontrada.');
+
+  const atualizada: ContaDetalhe = {
+    ...atual,
+    nome: dados.nome,
+    tipo: dados.tipo,
+    instituicao: dados.instituicao,
+    empresaId: dados.empresaId,
+    imageUri: dados.imageUri,
+    saldoInicial: dados.saldoInicial,
+    saldo: atual.saldo + (dados.saldoInicial - atual.saldoInicial),
+  };
+  db.set(id, atualizada);
+  return toConta(atualizada);
+}
+
 /* ------------------- fim do armazenamento provisório -------------- */
 
 // TODO: trocar pela chamada à API do fluxo de caixa da conta.

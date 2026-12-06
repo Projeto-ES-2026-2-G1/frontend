@@ -16,6 +16,7 @@ import { ActionSheet, AppDrawer, AppHeader, type ActionSheetOption, } from '@sha
 import { colors, radius, shadow } from '@shared/constants';
 import { useContas } from '../../hooks/use-contas';
 import type { Conta, FiltroConta } from '../../types/contas';
+import { ContaAvatar } from './conta-avatar';
 
 const NO_CONTAS: Conta[] = [];
 const FILTROS: FiltroConta[] = ['Pessoal', 'Empresarial', 'Ambos'];
@@ -155,9 +156,7 @@ export function ContasScreenMobile({
             onPress={() => onVisualizar?.(item)}
             activeOpacity={0.85}
           >
-            <View style={s.cardIcon}>
-              <Feather name="dollar-sign" size={14} color={colors.surface} />
-            </View>
+            <ContaAvatar uri={item.imageUri} size={32} />
             <Text style={s.cardName}>{item.nome}</Text>
             <TouchableOpacity
               hitSlop={12}
@@ -261,14 +260,6 @@ const s = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.surface,
     ...shadow,
-  },
-  cardIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   cardName: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.text },
 

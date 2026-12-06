@@ -5,7 +5,9 @@ import {
   fetchContaCashFlow,
   fetchContaDetalhe,
   fetchContas,
+  updateConta,
 } from '../service/contas.service';
+import type { ContaEdicao } from '../types/contas';
 
 export function useContas() {
   return useQuery({ queryKey: ['contas'], queryFn: fetchContas });
@@ -29,6 +31,14 @@ export function useCreateConta() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: createConta,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['contas'] }),
+  });
+}
+
+export function useUpdateConta(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (dados: ContaEdicao) => updateConta(id, dados),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['contas'] }),
   });
 }

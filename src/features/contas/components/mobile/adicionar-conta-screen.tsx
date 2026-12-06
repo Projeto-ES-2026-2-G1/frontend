@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -10,36 +10,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import { useCompanies } from '@features/dashboard/hooks/use-dashboard-data';
-import type { Company } from '@features/dashboard/types/overview';
-import {
-  ActionSheet,
-  Logo,
-  LogoText,
-  PrimaryButton,
-  SelectField,
-  TextField,
-  type ActionSheetOption,
-} from '@shared/components';
+import { Logo, LogoText, PrimaryButton } from '@shared/components';
 import { colors, FontFamily, radius, shadow } from '@shared/constants';
-import {
-  INITIAL_FORM,
-  buildNovaConta,
-  maskCurrency,
-  validateConta,
-  type ContaForm,
-} from '../../forms';
+import { INITIAL_FORM, buildNovaConta } from '../../forms';
+import { useContaForm } from '../../hooks/use-conta-form';
 import { useCreateConta } from '../../hooks/use-contas';
-import type { TipoConta } from '../../types/contas';
-
-type TextKey = 'nome' | 'saldo' | 'instituicao';
-
-const NO_COMPANIES: Company[] = [];
-
-const TIPO_OPTIONS: ActionSheetOption<TipoConta>[] = [
-  { key: 'Pessoal', label: 'Pessoal', icon: 'user' },
-  { key: 'Empresarial', label: 'Empresarial', icon: 'briefcase' },
-];
+import { ContaFormFields } from './conta-form-fields';
 
 export interface AdicionarContaScreenMobileProps {
   onBack?: () => void;
@@ -50,69 +26,20 @@ export function AdicionarContaScreenMobile({
   onBack,
   onSuccess,
 }: AdicionarContaScreenMobileProps) {
-  const [form, setForm] = useState<ContaForm>(INITIAL_FORM);
-  const [touched, setTouched] = useState<Partial<Record<keyof ContaForm, boolean>>>({});
-  const [submitted, setSubmitted] = useState(false);
+  const form = useContaForm(INITIAL_FORM);
   const [loading, setLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | undefined>();
-  const [tipoOpen, setTipoOpen] = useState(false);
-  const [empresaOpen, setEmpresaOpen] = useState(false);
-
   const { mutateAsync: createConta } = useCreateConta();
 
-  const { data: companiesData } = useCompanies();
-  const companies = companiesData ?? NO_COMPANIES;
-
-  const empresaOptions = useMemo<ActionSheetOption<string>[]>(
-    () =>
-      companies.map((c) => ({
-        key: c.id,
-        label: c.isPrimary ? `${c.name} (principal)` : c.name,
-        icon: 'briefcase',
-      })),
-    [companies],
-  );
-  const empresaNome = companies.find((c) => c.id === form.empresaId)?.name;
-
-  const errors = useMemo(() => validateConta(form), [form]);
-  const canSubmit =
-    form.nome.trim() !== '' &&
-    form.tipo !== null &&
-    (form.tipo !== 'Empresarial' || form.empresaId !== null);
-
-  const showError = (key: keyof ContaForm) =>
-    submitted || touched[key] ? errors[key] : undefined;
-
-  const bind = (key: TextKey, mask?: (value: string) => string) => ({
-    value: form[key],
-    onChangeText: (v: string) =>
-      setForm((prev) => ({ ...prev, [key]: mask ? mask(v) : v })),
-    onBlur: () => setTouched((prev) => ({ ...prev, [key]: true })),
-    error: showError(key),
-  });
-
-  function handleSelectTipo(tipo: TipoConta) {
-    setForm((prev) => ({
-      ...prev,
-      tipo,
-      empresaId: tipo === 'Empresarial' ? prev.empresaId : null,
-    }));
-    setTipoOpen(false);
-  }
-
-  function handleSelectEmpresa(empresaId: string) {
-    setForm((prev) => ({ ...prev, empresaId }));
-    setEmpresaOpen(false);
-  }
-
   async function handleSubmit() {
-    setSubmitted(true);
+    form.markSubmitted();
     setSubmitError(undefined);
-    if (Object.keys(errors).length > 0 || form.tipo === null) return;
+    const { tipo } = form.values;
+    if (!form.isValid || tipo === null) return;
 
     setLoading(true);
     try {
-      await createConta(buildNovaConta(form, form.tipo));
+      await createConta(buildNovaConta(form.values, tipo));
       onSuccess?.();
     } catch {
       setSubmitError('Não foi possível adicionar a conta. Tente novamente.');
@@ -150,46 +77,14 @@ export function AdicionarContaScreenMobile({
             <Text style={styles.title}>Adicionar conta</Text>
             <Text style={styles.subtitle}>Preencha os dados para começar a usar.</Text>
 
-            <TextField
-              label="Nome da conta"
-              placeholder="Como você quer chamar sua conta"
-              {...bind('nome')}
-            />
-            <TextField
-              label="Saldo inicial"
-              placeholder="R$ 0,00"
-              keyboardType="number-pad"
-              {...bind('saldo', maskCurrency)}
-            />
-            <TextField
-              label="Instituição financeira (opcional)"
-              placeholder="Nome da instituição bancária"
-              {...bind('instituicao')}
-            />
-            <SelectField
-              label="Tipo"
-              value={form.tipo ?? undefined}
-              error={showError('tipo')}
-              onPress={() => setTipoOpen(true)}
-            />
-            {form.tipo === 'Empresarial' && (
-              <SelectField
-                label="Empresa"
-                value={empresaNome}
-                placeholder={
-                  companies.length === 0 ? 'Nenhuma empresa cadastrada' : 'Selecionar'
-                }
-                error={showError('empresaId')}
-                onPress={() => setEmpresaOpen(true)}
-              />
-            )}
+            <ContaFormFields form={form} />
 
             {submitError ? <Text style={styles.submitError}>{submitError}</Text> : null}
 
             <PrimaryButton
               title="Adicionar conta"
               onPress={handleSubmit}
-              disabled={!canSubmit}
+              disabled={!form.isValid}
               loading={loading}
             />
           </View>
@@ -200,24 +95,6 @@ export function AdicionarContaScreenMobile({
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-
-      <ActionSheet
-        visible={tipoOpen}
-        onClose={() => setTipoOpen(false)}
-        title="Tipo da conta"
-        options={TIPO_OPTIONS}
-        selectedKey={form.tipo ?? undefined}
-        onSelect={handleSelectTipo}
-      />
-      <ActionSheet
-        visible={empresaOpen}
-        onClose={() => setEmpresaOpen(false)}
-        title="Empresa"
-        options={empresaOptions}
-        emptyText="Nenhuma empresa cadastrada. Cadastre uma empresa para criar contas empresariais."
-        selectedKey={form.empresaId ?? undefined}
-        onSelect={handleSelectEmpresa}
-      />
     </SafeAreaView>
   );
 }
@@ -229,6 +106,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   container: {
     flexGrow: 1,
+    // A rota é compartilhada com a web: limita a largura para não esticar.
     width: '100%',
     maxWidth: 390,
     alignSelf: 'center',

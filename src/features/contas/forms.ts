@@ -1,5 +1,5 @@
 import { formatCurrency } from '@shared/utils/formatters';
-import type { NovaConta, TipoConta } from './types/contas';
+import type { ContaDetalhe, ContaEdicao, NovaConta, TipoConta } from './types/contas';
 
 export type ContaForm = {
   nome: string;
@@ -7,6 +7,7 @@ export type ContaForm = {
   instituicao: string;
   tipo: TipoConta | null;
   empresaId: string | null;
+  imageUri: string | null;
 };
 
 export type ContaFormErrors = Partial<Record<keyof ContaForm, string>>;
@@ -17,6 +18,7 @@ export const INITIAL_FORM: ContaForm = {
   instituicao: '',
   tipo: null,
   empresaId: null,
+  imageUri: null,
 };
 
 const MAX_DIGITS = 12;
@@ -50,5 +52,23 @@ export function buildNovaConta(f: ContaForm, tipo: TipoConta): NovaConta {
     tipo,
     ...(instituicao ? { instituicao } : {}),
     ...(tipo === 'Empresarial' && f.empresaId ? { empresaId: f.empresaId } : {}),
+  };
+}
+
+export function buildContaEdicao(f: ContaForm, tipo: TipoConta): ContaEdicao {
+  return {
+    ...buildNovaConta(f, tipo),
+    ...(f.imageUri ? { imageUri: f.imageUri } : {}),
+  };
+}
+
+export function formFromConta(c: ContaDetalhe): ContaForm {
+  return {
+    nome: c.nome,
+    saldo: c.saldoInicial > 0 ? formatCurrency(c.saldoInicial) : '',
+    instituicao: c.instituicao ?? '',
+    tipo: c.tipo,
+    empresaId: c.empresaId ?? null,
+    imageUri: c.imageUri ?? null,
   };
 }

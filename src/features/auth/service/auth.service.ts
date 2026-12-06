@@ -20,6 +20,7 @@ export function logIn(): void {
 export function logOut(): void {
   authenticated = false;
   // Os dados em cache pertencem à sessão que acabou.
+  sessionId += 1;
   queryClient.clear();
 }
 
@@ -30,7 +31,7 @@ export function isLoggedIn(): boolean {
   return authenticated;
 }
 
-/** Muda a cada login. Serve para descartar dados provisórios da sessão anterior. */
+/** Muda a cada login e a cada logout. Serve para descartar dados provisórios da sessão anterior. */
 export function getSessionId(): number {
   return sessionId;
 }
