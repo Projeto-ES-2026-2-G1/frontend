@@ -9,6 +9,12 @@ import { clearDpopKeyPair, createDpopProof } from './dpop';
 const AUTH_SESSION_STORAGE_KEY = 'simplimei:auth:session:v1';
 
 let memorySession: AuthSession | null = null;
+let sessionId = 0;
+
+export function getSessionId(): number {
+  return sessionId;
+}
+
 const sessionListeners = new Set<() => void>();
 
 function hasWebStorage(): boolean {
@@ -85,6 +91,7 @@ export function getAuthSession(): AuthSession | null {
  * Persiste token, `userId` e dados básicos do usuário em storage local e memória.
  */
 export function saveAuthSession(session: AuthSession): void {
+  sessionId++;
   memorySession = session;
 
   if (hasWebStorage()) {
@@ -105,6 +112,7 @@ export function saveAuthSession(session: AuthSession): void {
  * Remove a sessão persistida localmente e limpa o par de chaves DPoP.
  */
 export function removeAuthSessionStorage(): void {
+  sessionId++;
   memorySession = null;
   clearDpopKeyPair();
 

@@ -57,24 +57,6 @@ type Kpi = {
   color?: boolean;
 };
 
-const DRAWER_SECTIONS: DrawerSection[] = [
-  { items: [{ key: 'inicio', label: 'Início', icon: 'home' }] },
-  {
-    title: 'Gerenciamento',
-    items: [
-      { key: 'empresas', label: 'Empresas', icon: 'briefcase' },
-      { key: 'contas', label: 'Contas', icon: 'credit-card' },
-      { key: 'categorias', label: 'Categorias', icon: 'tag' },
-    ],
-  },
-];
-
-const PERIOD_OPTIONS: { key: CashFlowPeriod; label: string }[] = [
-  { key: 3, label: '3 meses' },
-  { key: 6, label: '6 meses' },
-  { key: 12, label: '12 meses' },
-];
-
 const { width: SCREEN_W } = Dimensions.get('window');
 const H_PAD = 24;
 const KPI_W = SCREEN_W * 0.42;
@@ -210,227 +192,6 @@ function KpiCarousel({ kpis }: { kpis: Kpi[] }) {
   );
 }
 
-function CashFlowChart({
-  data,
-  period,
-  onPeriodChange,
-}: {
-  data: MonthlyCashFlow[];
-  period: CashFlowPeriod;
-  onPeriodChange: (period: CashFlowPeriod) => void;
-}) {
-  const scrollRef = useRef<ScrollView>(null);
-  const [width, setWidth] = useState(0);
-
-  const peak = Math.max(0, ...data.flatMap((c) => [c.income, c.expense]));
-  const hasData = peak > 0;
-  const barHeight = (value: number) =>
-    Math.max(3, hasData ? (value / peak) * CHART_H : 0);
-
-  const colW = Math.max(
-    COL_W,
-    width > 0 ? Math.floor(width / data.length) : 0,
-  );
-
-  return (
-    <View style={[s.card, s.mx]}>
-      <View style={s.rowBetween}>
-        <Text style={s.cardTitle}>Fluxo de caixa</Text>
-        <View style={s.row}>
-          <Legend color={colors.primary} label="Receitas" />
-          <Legend color={colors.primarySoft} label="Despesas" />
-        </View>
-      </View>
-
-      <View style={s.periodRow}>
-        <SegmentedControl
-          size="sm"
-          options={PERIOD_OPTIONS}
-          value={period}
-          onChange={onPeriodChange}
-        />
-      </View>
-
-      <View
-        accessibilityRole="image"
-        accessibilityLabel={
-          hasData
-            ? `Receitas e despesas dos últimos ${period} meses`
-            : `Receitas e despesas dos últimos ${period} meses, ainda sem movimentações`
-        }
-      >
-        <ScrollView
-          ref={scrollRef}
-          horizontal
-          nestedScrollEnabled
-          style={s.chart}
-          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-          onContentSizeChange={() =>
-            scrollRef.current?.scrollToEnd({ animated: false })
-          }
-        >
-          {data.map((c) => (
-            <View key={c.label} style={[s.chartCol, { width: colW }]}>
-              <View
-                style={[s.row, { alignItems: 'flex-end', height: CHART_H, gap: 4 }]}
-              >
-                <View
-                  style={[
-                    s.bar,
-                    {
-                      height: barHeight(c.income),
-                      backgroundColor: colors.primary,
-                      opacity: hasData ? 1 : 0.35,
-                    },
-                  ]}
-                />
-                <View
-                  style={[
-                    s.bar,
-                    {
-                      height: barHeight(c.expense),
-                      backgroundColor: colors.primarySoft,
-                      opacity: hasData ? 1 : 0.35,
-                    },
-                  ]}
-                />
-              </View>
-              <Text style={s.chartLabel}>{c.label}</Text>
-            </View>
-          ))}
-        </ScrollView>
-      </View>
-    </View>
-  );
-}
-
-const Legend = ({ color, label }: { color: string; label: string }) => (
-  <View style={[s.row, { marginLeft: 8 }]}>
-    <View
-      style={{
-        width: 7,
-        height: 7,
-        backgroundColor: color,
-        marginRight: 4,
-      }}
-    />
-    <Text style={{ fontSize: 9, color: colors.muted }}>{label}</Text>
-  </View>
-);
-
-const Tag = ({ label, negative }: { label: string; negative?: boolean }) => (
-  <View
-    style={[
-      s.tag,
-      { backgroundColor: negative ? colors.dangerTint : colors.primaryTint },
-    ]}
-  >
-    <Text
-      style={[s.tagText, { color: negative ? colors.danger : colors.success }]}
-    >
-      {label}
-    </Text>
-  </View>
-);
-
-function LatestEntries({
-  entries,
-  searching,
-}: {
-  entries: OverviewEntry[];
-  searching: boolean;
-}) {
-  return (
-    <View style={[s.card, s.mx]}>
-      <View style={[s.rowBetween, s.cardHeader]}>
-        <Text style={s.cardTitle}>Últimos lançamentos</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ver todos os lançamentos" onPress={() => router.push('/fluxo-de-caixa')}>
-          <Text style={s.link}>Ver todos</Text>
-        </TouchableOpacity>
-      </View>
-
-      {entries.length === 0 ? (
-        <Text style={s.empty}>
-          {searching
-            ? 'Nenhum lançamento encontrado.'
-            : 'Nenhum lançamento ainda. Toque em + para registrar.'}
-        </Text>
-      ) : (
-        <ScrollView
-          style={{ maxHeight: LIST_MAX_H }}
-          nestedScrollEnabled
-          showsVerticalScrollIndicator={false}
-        >
-          {entries.map((e, i) => {
-            const neg = e.amount < 0;
-            return (
-              <View key={e.id} style={[s.listItem, i > 0 && s.divider]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.itemTitle}>{e.title}</Text>
-                  <View style={[s.row, { marginTop: 4 }]}>
-                    <Tag label={e.category} negative={neg} />
-                    <Text style={s.itemDate}>{formatEntryDate(e.date)}</Text>
-                  </View>
-                </View>
-                <Text
-                  style={[
-                    s.amount,
-                    { color: neg ? colors.danger : colors.success },
-                  ]}
-                >
-                  {neg ? '- ' : '+ '}
-                  {formatCurrency(Math.abs(e.amount))}
-                </Text>
-              </View>
-            );
-          })}
-        </ScrollView>
-      )}
-    </View>
-  );
-}
-
-function ExpensesByCategory({ items }: { items: CategoryShare[] }) {
-  return (
-    <View style={[s.card, s.mx]}>
-      <Text style={[s.cardTitle, { marginBottom: 12 }]}>
-        Despesas por categoria
-      </Text>
-
-      {items.length === 0 ? (
-        <Text style={s.empty}>Sem despesas neste período.</Text>
-      ) : (
-        <ScrollView
-          style={{ maxHeight: LIST_MAX_H - 40 }}
-          nestedScrollEnabled
-          showsVerticalScrollIndicator={false}
-        >
-          {items.map((c, i) => (
-            <View key={c.name} style={{ marginBottom: 16 }}>
-              <View style={s.rowBetween}>
-                <Text style={s.catName}>{c.name}</Text>
-                <Text style={s.catPct}>{c.pct}%</Text>
-              </View>
-              <View style={s.track}>
-                <View
-                  style={[
-                    s.fill,
-                    {
-                      width: `${c.pct}%`,
-                      backgroundColor:
-                        i < 2 ? colors.primary : colors.primarySoft,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
-          ))}
-        </ScrollView>
-      )}
-    </View>
-  );
-}
-
 type TabKey = 'inicio' | 'mov' | 'rel' | 'perfil';
 const TABS: {
   key: TabKey;
@@ -509,11 +270,13 @@ export function DashboardScreenMobile({
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  const [filter, setFilter] = useState<DashboardFilter>({ scope: 'personal' });
+  const [scope, setScope] = useState<DashboardFilter['scope']>('personal');
   const [period, setPeriod] = useState<CashFlowPeriod>(6);
 
-  const { data: companiesData } = useCompanies();
-  const companies = companiesData ?? NO_COMPANIES;
+  const { companies, activeCompanyId, setActiveCompanyId } = useCompanies();
+  const filter = useMemo<DashboardFilter>(() => scope === 'company'
+    ? { scope, companyId: activeCompanyId ?? undefined }
+    : { scope }, [scope, activeCompanyId]);
 
   const { data } = useOverview(filter);
   const emptyOverview = useMemo(() => createEmptyOverview(), []);
@@ -543,24 +306,10 @@ export function DashboardScreenMobile({
 
   const monthYear = formatMonthYear(new Date());
 
-  function handleSelectItem(key: string) {
-    setMenuOpen(false);
-    if (key === 'inicio') {
-      router.replace('/dashboard');
-      return;
-    }
-    if (key === 'empresas' && !onNavigate) {
-      router.push('/empresas');
-    if (key === 'categorias' && !onNavigate) {
-      router.push('/categorias');
-      return;
-    }
-    onNavigate?.(key);
-  }
-
   function handleQuickAction(action: QuickAction) {
     setAddOpen(false);
-    onQuickAction?.(action);
+    if (onQuickAction) onQuickAction(action);
+    else if (action === 'transferencia') router.push('/transferencia');
   }
 
   function handleLogout() {
@@ -627,6 +376,7 @@ export function DashboardScreenMobile({
         <EntriesCard
           style={s.mx}
           entries={entries}
+          onSeeAll={() => router.push('/fluxo-de-caixa')}
           emptyText={
             term.length > 0
               ? 'Nenhum lançamento encontrado.'
@@ -640,7 +390,7 @@ export function DashboardScreenMobile({
       <BottomTabBar onChange={tab => {
         if (tab === 'mov') router.push('/fluxo-de-caixa');
       }} />
-      <SideDrawer
+      <AppDrawer
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
         activeKey="inicio"
