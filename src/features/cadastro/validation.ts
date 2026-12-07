@@ -91,15 +91,15 @@ export function validateCadastro(f: CadastroForm): CadastroErrors {
 
   //Opcionais (só valida formato se houver conteúdo)
 
-  if (onlyDigits(f.telefone).length > 0 && !isValidPhone(f.telefone)) {
+  if (f.telefone.trim() && !isValidPhone(f.telefone)) {
     e.telefone = 'Informe um telefone válido com DDD.';
   }
 
-  if (onlyDigits(f.CPF).length > 0 && !isValidCPF(f.CPF)) {
+  if (f.CPF.trim() && !isValidCPF(f.CPF)) {
     e.CPF = 'Informe um CPF válido.';
   }
 
-  if (onlyDigits(f.CNPJ).length > 0 && !isValidCNPJ(f.CNPJ)) {
+  if (f.CNPJ.trim() && !isValidCNPJ(f.CNPJ)) {
     e.CNPJ = 'Informe um CNPJ válido.';
   }
 

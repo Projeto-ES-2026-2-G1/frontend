@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BrandColors, FontFamily } from '@shared';
 
 export interface IndicatorCardProps {
@@ -8,6 +8,9 @@ export interface IndicatorCardProps {
   note: string;
   /** `.indicador--escuro` e `.indicador--claro` do dashboard.css. */
   variant?: 'default' | 'dark' | 'light';
+  /** Ação opcional ao clicar no cartão (ex.: abrir `/contas` a partir de "Saldo atual"). */
+  onPress?: () => void;
+  actionLabel?: string;
 }
 
 /**
@@ -19,15 +22,43 @@ export function IndicatorCard({
   value,
   note,
   variant = 'default',
+  onPress,
+  actionLabel,
 }: IndicatorCardProps) {
   const palette = VARIANTS[variant];
 
-  return (
-    <View style={[styles.card, { backgroundColor: palette.background }]}>
-      <Text style={[styles.label, { color: palette.muted }]}>{label}</Text>
+  const content = (
+    <>
+      <View style={styles.headerRow}>
+        <Text style={[styles.label, { color: palette.muted }]}>{label}</Text>
+        {actionLabel ? (
+          <Text style={[styles.actionLabel, { color: palette.value }]}>{actionLabel}</Text>
+        ) : null}
+      </View>
       <Text style={[styles.value, { color: palette.value }]}>{value}</Text>
       <Text style={[styles.note, { color: palette.muted }]}>{note}</Text>
-    </View>
+    </>
+  );
+
+  if (onPress) {
+    return (
+      <Pressable
+        style={({ pressed }) => [
+          styles.card,
+          { backgroundColor: palette.background },
+          pressed && styles.cardPressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value}. ${actionLabel ?? note}`}
+        onPress={onPress}
+      >
+        {content}
+      </Pressable>
+    );
+  }
+
+  return (
+    <View style={[styles.card, { backgroundColor: palette.background }]}>{content}</View>
   );
 }
 
@@ -62,9 +93,23 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     justifyContent: 'flex-start',
   },
+  cardPressed: {
+    opacity: 0.92,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   label: {
     fontFamily: FontFamily.body,
     fontSize: 14,
+  },
+  actionLabel: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 12,
+    textDecorationLine: 'underline',
   },
   value: {
     fontFamily: FontFamily.title,

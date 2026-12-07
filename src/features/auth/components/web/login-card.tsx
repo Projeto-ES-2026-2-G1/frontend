@@ -1,8 +1,15 @@
 import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import type { TextInput } from 'react-native';
 import { router } from 'expo-router';
-import { logIn } from '../../service';
-import type { AuthCardHandle } from '../../types';
+import { queryClient } from '@shared/api';
+import { COMPANIES_QUERY_KEY } from '@features/companies/context';
+import {
+  authenticateWithCredentials,
+  getAuthErrorMessage,
+  getPostAuthRoute,
+} from '../../service';
+import type { AuthCardHandle, LoginFormErrors } from '../../types';
+import { hasAuthValidationErrors, validateLoginForm } from '../../validation';
 import {
   ActionLink,
   AuthCard,
@@ -24,48 +31,79 @@ export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
     { onSwitchToSignup, onForgotPassword, successNotice, onDismissNotice },
     ref
   ) {
-    const usuarioRef = useRef<TextInput>(null);
-    const senhaRef = useRef<TextInput>(null);
-    const [usuario, setUsuario] = useState('');
-    const [senha, setSenha] = useState('');
+    const identifierRef = useRef<TextInput>(null);
+    const passwordRef = useRef<TextInput>(null);
+    const [identifier, setIdentifier] = useState('');
+    const [password, setPassword] = useState('');
+    const [errors, setErrors] = useState<LoginFormErrors>({});
+    const [apiError, setApiError] = useState<string | null>(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     useImperativeHandle(
       ref,
       () => ({
-        focusFirstField: () => usuarioRef.current?.focus(),
+        focusFirstField: () => identifierRef.current?.focus(),
       }),
       []
     );
 
-    function handleUsuarioChange(value: string) {
-      setUsuario(value);
+    function handleIdentifierChange(value: string) {
+      setIdentifier(value);
+      if (errors.identifier) {
+        setErrors((prev) => ({ ...prev, identifier: undefined }));
+      }
+      if (apiError) {
+        setApiError(null);
+      }
       if (successNotice) {
         onDismissNotice?.();
       }
     }
 
-    function handleSenhaChange(value: string) {
-      setSenha(value);
+    function handlePasswordChange(value: string) {
+      setPassword(value);
+      if (errors.password) {
+        setErrors((prev) => ({ ...prev, password: undefined }));
+      }
+      if (apiError) {
+        setApiError(null);
+      }
       if (successNotice) {
         onDismissNotice?.();
       }
     }
 
-    function handleSubmit() {
-      const campoVazio = !usuario.trim()
-        ? usuarioRef.current
-        : !senha.trim()
-          ? senhaRef.current
-          : null;
+    async function handleSubmit() {
+      if (isSubmitting) return;
 
-      if (campoVazio) {
-        campoVazio.focus();
+      const validationErrors = validateLoginForm({ identifier, password });
+      setErrors(validationErrors);
+      setApiError(null);
+
+      if (hasAuthValidationErrors(validationErrors)) {
+        if (validationErrors.identifier) {
+          identifierRef.current?.focus();
+        } else if (validationErrors.password) {
+          passwordRef.current?.focus();
+        }
         return;
       }
 
-      // Provisório: a autenticação real virá da API (ver TODO no auth.service).
-      logIn();
-      router.replace('/dashboard');
+      setIsSubmitting(true);
+      try {
+        await authenticateWithCredentials({ identifier, password });
+        await queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY });
+        router.replace(getPostAuthRoute());
+      } catch (error) {
+        setApiError(
+          getAuthErrorMessage(
+            error,
+            'Não foi possível entrar na sua conta. Tente novamente.'
+          )
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
     }
 
     return (
@@ -77,31 +115,61 @@ export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
           <FeedbackBanner variant="success" message={successNotice} />
         ) : null}
 
+        {apiError ? (
+          <FeedbackBanner variant="error" message={apiError} />
+        ) : null}
+
         <Field
-          ref={usuarioRef}
+          ref={identifierRef}
           label="CPF, CNPJ ou e-mail"
-          value={usuario}
-          onChangeText={handleUsuarioChange}
-          placeholder="000.000.000-00"
+          value={identifier}
+          onChangeText={handleIdentifierChange}
+          placeholder="000.000.000-00 ou voce@empresa.com"
+          autoCapitalize="none"
+          autoCorrect={false}
           autoComplete="username"
+          returnKeyType="next"
+          editable={!isSubmitting}
+          error={errors.identifier}
+          onSubmitEditing={() => passwordRef.current?.focus()}
         />
         <Field
-          ref={senhaRef}
+          ref={passwordRef}
           label="Senha"
-          value={senha}
-          onChangeText={handleSenhaChange}
+          value={password}
+          onChangeText={handlePasswordChange}
           placeholder="Mínimo de 8 caracteres"
           secure
+          autoCapitalize="none"
+          autoCorrect={false}
           autoComplete="password"
-          onSubmitEditing={handleSubmit}
+          returnKeyType="done"
+          editable={!isSubmitting}
+          error={errors.password}
+          onSubmitEditing={() => {
+            void handleSubmit();
+          }}
         />
-        <ActionLink center onPress={onForgotPassword}>
+        <ActionLink
+          center
+          disabled={isSubmitting}
+          onPress={onForgotPassword}
+        >
           Esqueci minha senha
         </ActionLink>
-        <PrimaryButton onPress={handleSubmit}>Entrar</PrimaryButton>
+        <PrimaryButton
+          onPress={() => {
+            void handleSubmit();
+          }}
+          loading={isSubmitting}
+          loadingLabel="Entrando..."
+        >
+          Entrar
+        </PrimaryButton>
         <SwitchNotice
           notice="Ainda não tem conta?"
           linkLabel="Criar conta"
+          disabled={isSubmitting}
           onSwitch={onSwitchToSignup}
         />
       </AuthCard>
