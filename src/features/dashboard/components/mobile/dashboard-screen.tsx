@@ -258,6 +258,15 @@ export function BottomTabBar({
 /* ------------------------------------------------------------------ */
 /* Tela                                                                */
 /* ------------------------------------------------------------------ */
+const QUICK_ACTION_ROUTES: Record<
+  QuickAction,
+  '/registrar-despesa' | '/registrar-receita' | '/transferencia'
+> = {
+  despesa: '/registrar-despesa',
+  receita: '/registrar-receita',
+  transferencia: '/transferencia',
+};
+
 export type DashboardScreenMobileProps = {
   onLogout?: () => void;
   onQuickAction?: (action: QuickAction) => void;
@@ -309,7 +318,7 @@ export function DashboardScreenMobile({
   function handleQuickAction(action: QuickAction) {
     setAddOpen(false);
     if (onQuickAction) onQuickAction(action);
-    else if (action === 'transferencia') router.push('/transferencia');
+    else router.push(QUICK_ACTION_ROUTES[action]);
   }
 
   function handleLogout() {

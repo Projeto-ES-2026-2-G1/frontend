@@ -807,6 +807,3 @@ export async function registerWithInitialCompany(
 
   return { session, company };
 }
-
-/** Muda a cada login e a cada logout. Serve para descartar dados provisórios da sessão anterior. */
-export { getSessionId } from './auth-session';

@@ -1,5 +1,9 @@
 import { formatCurrency } from '@shared/utils/formatters';
+import { maskCurrency, parseCurrency } from '@shared/utils/masks';
 import type { ContaDetalhe, ContaEdicao, NovaConta, TipoConta } from './types/contas';
+
+export { maskCurrency, parseCurrency };
+
 
 export type ContaForm = {
   nome: string;
@@ -21,18 +25,6 @@ export const INITIAL_FORM: ContaForm = {
   imageUri: null,
 };
 
-const MAX_DIGITS = 12;
-
-export function maskCurrency(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, MAX_DIGITS);
-  const value = Number(digits) / 100;
-  return value > 0 ? formatCurrency(value) : '';
-}
-
-export function parseCurrency(masked: string): number {
-  const digits = masked.replace(/\D/g, '').slice(0, MAX_DIGITS);
-  return Number(digits || '0') / 100;
-}
 
 export function validateConta(f: ContaForm): ContaFormErrors {
   const e: ContaFormErrors = {};
