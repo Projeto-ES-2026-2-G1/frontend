@@ -206,10 +206,8 @@ export function validateSignupForm(values: SignupFormValues): SignupFormErrors {
     errors.name = `O nome deve ter no máximo ${MAX_NAME_LENGTH} caracteres.`;
   }
 
-  const documentDigits = onlyDigits(values.document);
-  if (!documentDigits) {
-    errors.document = 'Informe seu CPF ou CNPJ.';
-  } else if (!isValidCpfOrCnpj(documentDigits)) {
+  const trimmedDocument = values.document.trim();
+  if (trimmedDocument.length > 0 && !isValidCpfOrCnpj(trimmedDocument)) {
     errors.document = 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.';
   }
 
@@ -276,6 +274,7 @@ export function hasAuthValidationErrors(
 export function toRegisterWithCompanyPayload(
   values: SignupFormValues
 ): RegisterWithCompanyPayload {
+  const documentDigits = onlyDigits(values.document);
   const phoneDigits = onlyDigits(values.phone);
   const fantasyName = values.fantasyName.trim();
   const companyCnpjDigits = onlyDigits(values.companyCnpj);
@@ -287,7 +286,7 @@ export function toRegisterWithCompanyPayload(
   return {
     user: {
       name: values.name.trim(),
-      document: onlyDigits(values.document),
+      document: documentDigits || null,
       email: values.email.trim().toLowerCase(),
       phone: phoneDigits || null,
       password: values.password,
