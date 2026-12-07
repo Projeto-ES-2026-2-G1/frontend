@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ComponentType } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router, useLocalSearchParams, usePathname, type Href } from 'expo-router';
+import { router, usePathname, type Href } from 'expo-router';
 import { BrandColors, FontFamily } from '@shared';
 import { logOut } from '@features/auth';
 import { useCompanies } from '@features/companies/context';
@@ -12,12 +12,9 @@ import {
   CategoriesIcon,
   CompanyIcon,
   CustomersIcon,
-  ExpenseIcon,
   HomeIcon,
-  IncomeIcon,
   ReportIcon,
   SettingsIcon,
-  TransferIcon,
   type DashboardIconProps,
 } from './icons';
 
@@ -26,9 +23,6 @@ interface MenuItem {
   href:
     | '/dashboard'
     | '/fluxo-de-caixa'
-    | '/fluxo-de-caixa?type=INCOME'
-    | '/fluxo-de-caixa?type=EXPENSE'
-    | '/fluxo-de-caixa?type=TRANSFER'
     | '/empresas'
     | '/contas'
     | '/categorias'
@@ -41,13 +35,6 @@ const BRAND = 'Gestão na Mão';
 
 const MENU_ITEMS: MenuItem[] = [
   { href: '/dashboard', label: 'Início', Icon: HomeIcon },
-  { href: '/fluxo-de-caixa?type=INCOME', label: 'Receitas', Icon: IncomeIcon },
-  { href: '/fluxo-de-caixa?type=EXPENSE', label: 'Despesas', Icon: ExpenseIcon },
-  {
-    href: '/fluxo-de-caixa?type=TRANSFER',
-    label: 'Transferências',
-    Icon: TransferIcon,
-  },
   { href: '/fluxo-de-caixa', label: 'Fluxo de caixa', Icon: CashFlowIcon },
   { href: '/empresas', label: 'Empresas', Icon: CompanyIcon },
   { href: '/contas', label: 'Contas', Icon: AccountsIcon },
@@ -68,28 +55,10 @@ export interface DashboardSidebarProps {
  */
 export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
   const pathname = usePathname();
-  const params = useLocalSearchParams<{ type?: string }>();
-  const activeFlowType = (
-    Array.isArray(params.type) ? params.type[0] : params.type
-  )
-    ?.trim()
-    .toUpperCase();
   const { activeCompany } = useCompanies();
 
   const itemIsCurrent = (href: MenuItem['href']) => {
     if (href === '#') return false;
-    if (pathname === '/fluxo-de-caixa') {
-      if (activeFlowType === 'INCOME') {
-        return href === '/fluxo-de-caixa?type=INCOME';
-      }
-      if (activeFlowType === 'EXPENSE') {
-        return href === '/fluxo-de-caixa?type=EXPENSE';
-      }
-      if (activeFlowType === 'TRANSFER') {
-        return href === '/fluxo-de-caixa?type=TRANSFER';
-      }
-      return href === '/fluxo-de-caixa';
-    }
     return pathname === href;
   };
 
