@@ -4,16 +4,17 @@ import {
   validateMovimento,
   type MovimentoForm,
 } from '../form';
-import type { TipoMovimento } from '../types/lancamentos';
 
 type TextKey = 'valor' | 'data' | 'descricao';
 
-export function useMovimentoForm(tipo: TipoMovimento) {
+export function useMovimentoForm() {
   const [values, setValues] = useState<MovimentoForm>(createInitialForm);
-  const [touched, setTouched] = useState<Partial<Record<keyof MovimentoForm, boolean>>>({});
+  const [touched, setTouched] = useState<
+    Partial<Record<keyof MovimentoForm, boolean>>
+  >({});
   const [submitted, setSubmitted] = useState(false);
 
-  const errors = useMemo(() => validateMovimento(tipo, values), [tipo, values]);
+  const errors = useMemo(() => validateMovimento(values), [values]);
   const isValid = Object.keys(errors).length === 0;
 
   const showError = (key: keyof MovimentoForm) =>

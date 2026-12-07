@@ -1,6 +1,8 @@
 import { formatCurrency } from '@shared/utils/formatters';
+import { maskCurrency, parseCurrency } from '@shared/utils/masks';
 import type { ContaDetalhe, ContaEdicao, NovaConta, TipoConta } from './types/contas';
-import { parseCurrency } from '@shared/utils/masks';
+
+export { maskCurrency, parseCurrency };
 
 
 export type ContaForm = {

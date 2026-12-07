@@ -1,4 +1,5 @@
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
+import { isLoggedIn } from '@features/auth/service/auth-session';
 import { MovimentoScreen } from '@features/lancamentos';
 
 function goBack() {
@@ -7,5 +8,6 @@ function goBack() {
 }
 
 export default function RegistrarDespesaRoute() {
+  if (!isLoggedIn()) return <Redirect href="/login" />;
   return <MovimentoScreen tipo="despesa" onBack={goBack} onSuccess={goBack} />;
 }

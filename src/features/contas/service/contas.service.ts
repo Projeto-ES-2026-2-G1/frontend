@@ -52,6 +52,14 @@ export function transferirEntreContas(values: TransferFormValues) {
   return transfer;
 }
 
+/** Atualiza o saldo em memória de uma conta da sessão após receita (+) ou despesa (-). */
+export function aplicarMovimentoNaConta(contaId: string, delta: number): void {
+  const contas = contasDaSessao();
+  const conta = contas.get(contaId);
+  if (!conta) return;
+  contas.set(contaId, { ...conta, saldo: roundCurrency(conta.saldo + delta) });
+}
+
 export async function fetchContas(): Promise<Conta[]> {
   return Array.from(contasDaSessao().values(), toConta);
 }
