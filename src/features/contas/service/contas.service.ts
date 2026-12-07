@@ -1,4 +1,8 @@
-import { getSessionId } from '@features/auth/service';
+import { getSessionId } from '@features/auth/service/auth-session';
+import { roundCurrency } from '@features/accounts/validation';
+import { recordLocalTransfer } from '@features/transactions/service/transfer.service';
+import type { TransferFormValues } from '@features/transactions/types';
+import { toTransferPayload, validateTransferForm } from '@features/transactions/validation';
 import { createEmptyCashFlow } from '@features/dashboard/service/dashboard.service';
 import type { MonthlyCashFlow } from '@features/dashboard/types/overview';
 import type { Conta, ContaDetalhe, ContaEdicao, NovaConta } from '../types/contas';
@@ -23,6 +27,29 @@ function contasDaSessao(): Map<string, ContaDetalhe> {
 
 function toConta({ id, nome, tipo, imageUri }: ContaDetalhe): Conta {
   return { id, nome, tipo, imageUri };
+}
+
+export function toTransferAccount(conta: Conta) {
+  const context = conta.tipo === 'Empresarial' ? 'COMPANY' as const : 'PERSONAL' as const;
+  return { id: conta.id, name: conta.nome, context };
+}
+
+/** Usa o catálogo da sessão no momento da confirmação, inclusive após edição ou exclusão. */
+export function transferirEntreContas(values: TransferFormValues) {
+  const contas = contasDaSessao();
+  const accounts = Array.from(contas.values(), toTransferAccount);
+  const errors = validateTransferForm(values, accounts);
+  const firstError = Object.values(errors).find(Boolean);
+  if (firstError) throw new Error(firstError);
+
+  const source = contas.get(values.sourceAccountId);
+  const destination = contas.get(values.destinationAccountId);
+  if (!source || !destination) throw new Error('Selecione contas válidas de origem e destino.');
+
+  const transfer = recordLocalTransfer(toTransferPayload(values, accounts), accounts);
+  contas.set(source.id, { ...source, saldo: roundCurrency(source.saldo - transfer.amount) });
+  contas.set(destination.id, { ...destination, saldo: roundCurrency(destination.saldo + transfer.amount) });
+  return transfer;
 }
 
 export async function fetchContas(): Promise<Conta[]> {

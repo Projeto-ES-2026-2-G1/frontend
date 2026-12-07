@@ -99,6 +99,19 @@ export async function createTransfer(
     return customTransferAdapter.createTransfer(payload, accounts, userId);
   }
 
+  const created = recordLocalTransfer(payload, accounts);
+  if (isMockApiMode()) {
+    applyLocalAccountBalanceDelta(created.sourceAccountId, -created.amount, 1);
+    applyLocalAccountBalanceDelta(created.destinationAccountId, created.amount, 1);
+  }
+  return created;
+}
+
+/** Registra a operação local usando as contas do catálogo da plataforma. */
+export function recordLocalTransfer(
+  payload: TransferPayload,
+  accounts: Pick<BankAccount, 'id' | 'context'>[],
+): AccountTransfer {
   const source = accounts.find((acc) => acc.id === payload.sourceAccountId);
   const destination = accounts.find(
     (acc) => acc.id === payload.destinationAccountId
@@ -141,12 +154,6 @@ export async function createTransfer(
 
   const current = readLocalTransfers();
   writeLocalTransfers([created, ...current]);
-
-  // No modo real sem `/transfers`, evita divergir dos saldos persistidos no back-end.
-  if (isMockApiMode()) {
-    applyLocalAccountBalanceDelta(source.id, -amount, 1);
-    applyLocalAccountBalanceDelta(destination.id, amount, 1);
-  }
 
   return created;
 }

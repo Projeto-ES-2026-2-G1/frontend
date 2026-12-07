@@ -55,7 +55,7 @@ export function getTransferKindLabel(direction: TransferDirection): string {
  */
 export function validateTransferForm(
   values: TransferFormValues,
-  accounts: BankAccount[]
+  accounts: Pick<BankAccount, 'id' | 'context'>[]
 ): TransferFormErrors {
   const errors: TransferFormErrors = {};
   const sourceId = values.sourceAccountId.trim();
@@ -127,7 +127,7 @@ export function hasTransferFormErrors(errors: TransferFormErrors): boolean {
  * Inicializa os valores controlados do formulário de transferência a partir das contas disponíveis.
  */
 export function toTransferFormValues(
-  accounts: BankAccount[],
+  accounts: Pick<BankAccount, 'id' | 'context'>[],
   defaultDirection: TransferDirection = 'COMPANY_TO_PERSONAL'
 ): TransferFormValues {
   const companyAccount = accounts.find((acc) => acc.context === 'COMPANY') ?? null;
@@ -152,7 +152,7 @@ export function toTransferFormValues(
  */
 export function toTransferPayload(
   values: TransferFormValues,
-  accounts: BankAccount[]
+  accounts: Pick<BankAccount, 'id' | 'context'>[]
 ): TransferPayload {
   const sourceAccount = accounts.find((acc) => acc.id === values.sourceAccountId);
   const destinationAccount = accounts.find(
