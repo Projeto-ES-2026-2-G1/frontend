@@ -26,7 +26,7 @@ export function parseApiNumeric(value: number | string): number {
 
 export interface ApiAuthUserDto {
   id: string;
-  document: string;
+  document?: string | null;
   name: string;
   email: string;
   phone?: string | null;
@@ -36,7 +36,7 @@ export interface ApiAuthUserDto {
 
 export const apiAuthUserSchema = type({
   id: 'string',
-  document: 'string',
+  'document?': 'string | null',
   name: 'string',
   email: 'string',
   'phone?': 'string | null',

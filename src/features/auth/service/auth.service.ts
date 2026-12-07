@@ -250,7 +250,7 @@ function createHttpAuthAdapter(baseUrl: string): AuthAdapter {
       const response = await apiClient.post<UserRegistrationResponse>(
         url,
         {
-          document: payload.document,
+          document: payload.document || null,
           name: payload.name,
           password: payload.password,
           email: payload.email,
@@ -393,7 +393,7 @@ function writeMockBankAccounts(
 function toPublicUser(user: StoredMockUser): AuthUser {
   return {
     id: user.id,
-    document: user.document,
+    document: user.document ?? null,
     name: user.name,
     email: user.email,
     phone: user.phone,
@@ -429,7 +429,9 @@ const localFallbackAdapter: AuthAdapter = {
     const matched = users.find(
       (user) =>
         user.email.toLowerCase() === normalizedIdentifier ||
-        onlyDigits(user.document) === normalizedIdentifier
+        (typeof user.document === 'string' &&
+          user.document.length > 0 &&
+          onlyDigits(user.document) === normalizedIdentifier)
     );
 
     if (!matched || matched.password !== payload.password) {
@@ -449,11 +451,18 @@ const localFallbackAdapter: AuthAdapter = {
   ): Promise<UserRegistrationResponse> {
     await wait(SIMULATED_DELAY_MS);
 
-    const documentDigits = onlyDigits(payload.document);
+    const documentDigits = payload.document ? onlyDigits(payload.document) : '';
     const normalizedEmail = payload.email.trim().toLowerCase();
     const users = readMockUsers();
 
-    if (users.some((user) => onlyDigits(user.document) === documentDigits)) {
+    if (
+      documentDigits &&
+      users.some(
+        (user) =>
+          typeof user.document === 'string' &&
+          onlyDigits(user.document) === documentDigits
+      )
+    ) {
       throw new Error('Este CPF ou CNPJ já está cadastrado.');
     }
 
@@ -465,7 +474,7 @@ const localFallbackAdapter: AuthAdapter = {
     const userId = createLocalUuid();
     const newUser: StoredMockUser = {
       id: userId,
-      document: documentDigits,
+      document: documentDigits || null,
       name: payload.name.trim(),
       email: normalizedEmail,
       phone: payload.phone?.trim() || null,
@@ -695,11 +704,19 @@ export async function registerUserAccount(
   const adapter = resolveAuthAdapter();
 
   try {
+    const documentDigits = payload.document ? onlyDigits(payload.document) : '';
+    const normalizedDocument = documentDigits || null;
+    const normalizedPhone = payload.phone
+      ? onlyDigits(payload.phone) || null
+      : null;
+    const trimmedName = payload.name.trim();
+    const normalizedEmail = payload.email.trim().toLowerCase();
+
     const registered = await adapter.register({
-      document: onlyDigits(payload.document),
-      name: payload.name.trim(),
-      email: payload.email.trim().toLowerCase(),
-      phone: payload.phone ? onlyDigits(payload.phone) : null,
+      document: normalizedDocument,
+      name: trimmedName,
+      email: normalizedEmail,
+      phone: normalizedPhone,
       password: payload.password,
     });
 
@@ -709,10 +726,10 @@ export async function registerUserAccount(
       createdAt: registered.createdAt,
       user: {
         id: registered.userId,
-        document: onlyDigits(payload.document),
-        name: payload.name.trim(),
-        email: payload.email.trim().toLowerCase(),
-        phone: payload.phone ? onlyDigits(payload.phone) : null,
+        document: normalizedDocument,
+        name: trimmedName,
+        email: normalizedEmail,
+        phone: normalizedPhone,
         createdAt: registered.createdAt,
       },
     };

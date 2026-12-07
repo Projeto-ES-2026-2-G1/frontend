@@ -63,7 +63,7 @@ export type BankAccountContext = 'PERSONAL' | 'COMPANY';
 /** Dados do usuário retornados por `GET /api/auth/me`. */
 export interface AuthUser {
   id: string;
-  document: string;
+  document: string | null;
   name: string;
   email: string;
   phone: string | null;
@@ -93,7 +93,7 @@ export interface AccessTokenIssueResponse {
 
 /** Payload de `POST /api/auth/register` (`UserRegistrationRequest`). */
 export interface UserRegistrationRequestPayload {
-  document: string;
+  document?: string | null;
   name: string;
   password: string;
   email: string;
