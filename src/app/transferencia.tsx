@@ -1,11 +1,7 @@
-import { router } from 'expo-router';
-import { MovimentoScreen } from '@features/lancamentos';
+import { Redirect } from 'expo-router';
+import { isLoggedIn } from '@features/auth/service/auth-session';
+import { TransferScreen } from '@features/transactions/components/mobile/transfer-screen';
 
-function goBack() {
-  if (router.canGoBack()) router.back();
-  else router.replace('/dashboard');
-}
-
-export default function RegistrarDespesaRoute() {
-  return <MovimentoScreen tipo="transferencia" onBack={goBack} onSuccess={goBack} />;
+export default function TransferenciaRoute() {
+  return isLoggedIn() ? <TransferScreen /> : <Redirect href="/login" />;
 }

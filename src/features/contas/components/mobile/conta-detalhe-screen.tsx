@@ -9,7 +9,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { loggOut } from '@features/auth/service';
+import { logOut } from '@features/auth/service';
 import { BottomTabBar } from '@features/dashboard';
 import { CashFlowCard } from '@features/dashboard/components/mobile/cash-flow-card';
 import { CategoriesCard } from '@features/dashboard/components/mobile/categories-card';
@@ -106,7 +106,7 @@ export function ContaDetalheScreenMobile({
 
   function handleLogout() {
     setMenuOpen(false);
-    loggOut();
+    logOut();
     router.replace('/login');
   }
 

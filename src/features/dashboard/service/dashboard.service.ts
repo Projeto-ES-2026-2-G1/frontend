@@ -12,7 +12,6 @@ import { readLocalTransactions } from '@features/transactions/service/transactio
 import { readLocalTransfers } from '@features/transactions/service/transfer-storage';
 import { getCurrentMonthRange } from '@features/transactions/validation';
 import type {
-  Company,
   DashboardFilter,
   DashboardOverview,
   MonthlyCashFlow,
@@ -70,11 +69,6 @@ export function createEmptyOverview(): DashboardOverview {
     entries: [],
     expensesByCategory: [],
   };
-}
-
-// TODO: trocar pela chamada à API que lista as empresas do usuário.
-export async function fetchCompanies(): Promise<Company[]> {
-  return [];
 }
 
 // TODO: trocar pela chamada à API do resumo, enviando o filtro

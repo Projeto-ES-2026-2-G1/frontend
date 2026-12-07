@@ -1,3 +1,4 @@
+import { allowMemoryFallback, categoryStorage } from './category-storage';
 import { ALL_STANDARD_CATEGORY_KEYS } from '../constants';
 import type { CategoryPreferences, CategoryPreferencesService } from '../types';
 
@@ -5,9 +6,7 @@ const PREFERENCES_STORAGE_KEY_PREFIX = 'simplimei:category-preferences:v1';
 
 const memoryPreferencesByKey = new Map<string, CategoryPreferences>();
 
-function hasWebStorage(): boolean {
-  return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
-}
+
 
 function buildStorageKey(userId?: string): string {
   const normalized = userId?.trim();
@@ -49,7 +48,7 @@ function normalizePreferences(raw: unknown): CategoryPreferences {
 function readLocalPreferences(userId?: string): CategoryPreferences {
   const storageKey = buildStorageKey(userId);
 
-  if (!hasWebStorage()) {
+  if (!categoryStorage) {
     const existing = memoryPreferencesByKey.get(storageKey);
     if (existing) {
       return { ...existing, activeStandardKeys: [...existing.activeStandardKeys] };
@@ -60,7 +59,7 @@ function readLocalPreferences(userId?: string): CategoryPreferences {
   }
 
   try {
-    const stored = window.localStorage.getItem(storageKey);
+    const stored = categoryStorage.getItem(storageKey);
     if (!stored) {
       const defaults = createDefaultPreferences();
       memoryPreferencesByKey.set(storageKey, defaults);
@@ -71,7 +70,8 @@ function readLocalPreferences(userId?: string): CategoryPreferences {
     const normalized = normalizePreferences(parsed);
     memoryPreferencesByKey.set(storageKey, normalized);
     return normalized;
-  } catch {
+  } catch (error) {
+    if (!allowMemoryFallback) throw error;
     const fallback = memoryPreferencesByKey.get(storageKey) ?? createDefaultPreferences();
     return { ...fallback, activeStandardKeys: [...fallback.activeStandardKeys] };
   }
@@ -90,10 +90,11 @@ function writeLocalPreferences(
 
   memoryPreferencesByKey.set(storageKey, snapshot);
 
-  if (hasWebStorage()) {
+  if (categoryStorage) {
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify(snapshot));
-    } catch {
+      categoryStorage.setItem(storageKey, JSON.stringify(snapshot));
+    } catch (error) {
+      if (!allowMemoryFallback) throw error;
       // Ignora erro de quota/privacidade mantendo estado em memória.
     }
   }

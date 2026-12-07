@@ -24,6 +24,12 @@ function navigateTo(key: string) {
     case 'inicio':
       router.dismissTo('/dashboard');
       break;
+    case 'empresas':
+      router.push('/empresas');
+      break;
+    case 'categorias':
+      router.push('/categorias');
+      break;
     case 'contas':
       router.push('/contas');
       break;

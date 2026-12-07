@@ -37,6 +37,7 @@ function normalizeLocalTransaction(raw: unknown): FinancialTransaction | null {
     date: item.date,
     description: item.description,
     category: item.category,
+    categoryId: typeof item.categoryId === 'string' ? item.categoryId : undefined,
     categoryType: item.categoryType,
     context: item.context,
     bankAccountId: item.bankAccountId,

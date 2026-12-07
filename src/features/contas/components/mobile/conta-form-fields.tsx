@@ -1,17 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { useCompanies } from '@features/dashboard/hooks/use-dashboard-data';
-import type { Company } from '@features/dashboard/types/overview';
+import { useCompanies } from '@features/companies/context';
 import {
   ActionSheet,
   SelectField,
   TextField,
   type ActionSheetOption,
 } from '@shared/components';
-import { maskCurrency } from '@shared/utils/masks';
+import { maskCurrency } from '../../forms';
 import type { UseContaForm } from '../../hooks/use-conta-form';
 import type { TipoConta } from '../../types/contas';
-
-const NO_COMPANIES: Company[] = [];
 
 const TIPO_OPTIONS: ActionSheetOption<TipoConta>[] = [
   { key: 'Pessoal', label: 'Pessoal', icon: 'user' },
@@ -22,8 +19,7 @@ export function ContaFormFields({ form }: { form: UseContaForm }) {
   const [tipoOpen, setTipoOpen] = useState(false);
   const [empresaOpen, setEmpresaOpen] = useState(false);
 
-  const { data: companiesData } = useCompanies();
-  const companies = companiesData ?? NO_COMPANIES;
+  const { companies } = useCompanies();
 
   const empresaOptions = useMemo<ActionSheetOption<string>[]>(
     () =>

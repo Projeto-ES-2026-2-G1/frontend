@@ -8,7 +8,7 @@ import {
   getAuthErrorMessage,
   getPostAuthRoute,
   registerWithInitialCompany,
-} from '../../service/web/auth.service';
+} from '../../service';
 import {
   BUSINESS_TYPE_OPTIONS,
   type AuthCardHandle,

@@ -7,7 +7,7 @@ import {
   authenticateWithCredentials,
   getAuthErrorMessage,
   getPostAuthRoute,
-} from '../../service/web/auth.service';
+} from '../../service';
 import type { AuthCardHandle, LoginFormErrors } from '../../types';
 import { hasAuthValidationErrors, validateLoginForm } from '../../validation';
 import {

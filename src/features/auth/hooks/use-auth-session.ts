@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import {
   getAuthUserId,
-  isLogggedIn,
+  isLoggedIn,
   subscribeAuthSession,
 } from '../service/auth-session';
 
@@ -21,7 +21,7 @@ export function useAuthUserId(): string | null {
 export function useIsLoggedIn(): boolean {
   return useSyncExternalStore(
     subscribeAuthSession,
-    isLogggedIn,
+    isLoggedIn,
     getServerFalse
   );
 }

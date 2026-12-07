@@ -17,11 +17,10 @@ import { Feather } from '@expo/vector-icons';
 import { AppDrawer, AppHeader } from '@shared/components';
 import { colors as theme, radius, shadow } from '@shared';
 import { formatCurrency, formatMonthYear } from '@shared/utils/formatters';
-import { loggOut } from '@/features/auth';
+import { logOut } from '@/features/auth';
 import { router } from 'expo-router';
 import {
   useCashFlow,
-  useCompanies,
   useOverview,
 } from '../../hooks/use-dashboard-data';
 import {
@@ -34,6 +33,8 @@ import type {
   DashboardFilter,
   DashboardOverview,
 } from '../../types/overview';
+import { useCompanies } from '@features/companies/context';
+import { ActiveCompanySelector } from '@features/companies/components/mobile/company-controls';
 import { CashFlowCard } from './cash-flow-card';
 import { CategoriesCard } from './categories-card';
 import { EntriesCard } from './entries-card';
@@ -55,8 +56,6 @@ type Kpi = {
   highlight?: boolean;
   color?: boolean;
 };
-
-const NO_COMPANIES: Company[] = [];
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const H_PAD = 24;
@@ -271,11 +270,13 @@ export function DashboardScreenMobile({
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  const [filter, setFilter] = useState<DashboardFilter>({ scope: 'personal' });
+  const [scope, setScope] = useState<DashboardFilter['scope']>('personal');
   const [period, setPeriod] = useState<CashFlowPeriod>(6);
 
-  const { data: companiesData } = useCompanies();
-  const companies = companiesData ?? NO_COMPANIES;
+  const { companies, activeCompanyId, setActiveCompanyId } = useCompanies();
+  const filter = useMemo<DashboardFilter>(() => scope === 'company'
+    ? { scope, companyId: activeCompanyId ?? undefined }
+    : { scope }, [scope, activeCompanyId]);
 
   const { data } = useOverview(filter);
   const emptyOverview = useMemo(() => createEmptyOverview(), []);
@@ -307,13 +308,14 @@ export function DashboardScreenMobile({
 
   function handleQuickAction(action: QuickAction) {
     setAddOpen(false);
-    onQuickAction?.(action);
+    if (onQuickAction) onQuickAction(action);
+    else if (action === 'transferencia') router.push('/transferencia');
   }
 
   function handleLogout() {
     setMenuOpen(false);
     if (onLogout) return onLogout();
-    loggOut();
+    logOut();
     router.replace('/login');
   }
 
@@ -338,6 +340,7 @@ export function DashboardScreenMobile({
               </TouchableOpacity>
             }
           />
+          <ActiveCompanySelector />
           <Text style={s.hello}>Olá, bem-vindo de volta</Text>
           <Text style={s.subtitle}>Resumo financeiro de {monthYear}</Text>
           <View style={s.search}>
@@ -354,7 +357,10 @@ export function DashboardScreenMobile({
           <OverviewFilter
             value={filter}
             companies={companies}
-            onChange={setFilter}
+            onChange={next => {
+              setScope(next.scope);
+              if (next.companyId) setActiveCompanyId(next.companyId);
+            }}
           />
         </View>
 
@@ -370,6 +376,7 @@ export function DashboardScreenMobile({
         <EntriesCard
           style={s.mx}
           entries={entries}
+          onSeeAll={() => router.push('/fluxo-de-caixa')}
           emptyText={
             term.length > 0
               ? 'Nenhum lançamento encontrado.'
@@ -380,7 +387,9 @@ export function DashboardScreenMobile({
         <CategoriesCard style={s.mx} items={overview.expensesByCategory} />
         <View style={s.gap} />
       </ScrollView>
-      <BottomTabBar />
+      <BottomTabBar onChange={tab => {
+        if (tab === 'mov') router.push('/fluxo-de-caixa');
+      }} />
       <AppDrawer
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
