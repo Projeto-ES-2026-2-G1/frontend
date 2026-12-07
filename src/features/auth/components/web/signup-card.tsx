@@ -212,7 +212,7 @@ export const SignupCard = forwardRef<AuthCardHandle, SignupCardProps>(
 
           <Field
             ref={documentRef}
-            label="CPF ou CNPJ"
+            label="CPF ou CNPJ *"
             value={values.document}
             onChangeText={(text) =>
               updateField('document', maskCpfOrCnpjInput(text))
@@ -224,7 +224,7 @@ export const SignupCard = forwardRef<AuthCardHandle, SignupCardProps>(
             returnKeyType="next"
             editable={!userFieldsLocked}
             error={errors.document}
-            helperText="Opcional · 11 dígitos (CPF) ou 14 dígitos (CNPJ) se preenchido"
+            helperText="Informe 11 dígitos (CPF) ou 14 dígitos (CNPJ)"
             onSubmitEditing={() => emailRef.current?.focus()}
           />
 
