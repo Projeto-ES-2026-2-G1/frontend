@@ -7,3 +7,4 @@ export * from './home';
 export * from './cadastro';
 export * from './contas';
 export * from './transactions';
+export * from './lancamentos';

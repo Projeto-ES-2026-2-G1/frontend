@@ -9,7 +9,7 @@ let sessionId = 0;
 /**
  * Marks the current session as active (site's `sessionStorage.setItem('logado', '1')`).
  */
-export function logIn(): void {
+export function loggIn(): void {
   authenticated = true;
   sessionId += 1;
 }
@@ -17,7 +17,7 @@ export function logIn(): void {
 /**
  * Ends the current session (site's `sessionStorage.removeItem('logado')`).
  */
-export function logOut(): void {
+export function loggOut(): void {
   authenticated = false;
   // Os dados em cache pertencem à sessão que acabou.
   sessionId += 1;

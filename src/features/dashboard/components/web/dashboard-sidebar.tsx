@@ -3,7 +3,7 @@ import type { ComponentType } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams, usePathname, type Href } from 'expo-router';
 import { BrandColors, FontFamily } from '@shared';
-import { logOut } from '@features/auth';
+import { logOut } from '@features/auth/service/web/auth.service';
 import { useCompanies } from '@features/companies/context';
 import { getCompanyInitials } from '@features/companies/validation';
 import {

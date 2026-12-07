@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import { logIn } from '@features/auth/service';
+import { loggIn } from '@features/auth/service';
 import { Logo, LogoText, PrimaryButton, TextField } from '@shared/components';
 import { colors, FontFamily, radius, shadow } from '@shared/constants';
 import {
@@ -63,7 +63,7 @@ export function CadastroScreenMobile({ onGoToLogin, onSuccess }: CadastroScreenM
     try {
       // TODO: integrar com o backend (criar conta) usando `form`.
       await new Promise((resolve) => setTimeout(resolve, 1500));
-      logIn();
+      loggIn();
       onSuccess?.();
     } finally {
       setLoading(false);

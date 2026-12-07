@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { logOut } from '@features/auth/service';
+import { loggOut } from '@features/auth/service';
 import { BottomTabBar } from '@features/dashboard';
 import { ActionSheet, AppDrawer, AppHeader, ConfirmDialog, type ActionSheetOption, } from '@shared/components';
 import { colors, radius, shadow } from '@shared/constants';
@@ -104,7 +104,7 @@ export function ContasScreenMobile({
 
   function handleLogout() {
     setMenuOpen(false);
-    logOut();
+    loggOut();
     router.replace('/login');
   }
 

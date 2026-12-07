@@ -17,7 +17,7 @@ import { Feather } from '@expo/vector-icons';
 import { AppDrawer, AppHeader } from '@shared/components';
 import { colors as theme, radius, shadow } from '@shared';
 import { formatCurrency, formatMonthYear } from '@shared/utils/formatters';
-import { logOut } from '@/features/auth';
+import { loggOut } from '@/features/auth';
 import { router } from 'expo-router';
 import {
   useCashFlow,
@@ -313,7 +313,7 @@ export function DashboardScreenMobile({
   function handleLogout() {
     setMenuOpen(false);
     if (onLogout) return onLogout();
-    logOut();
+    loggOut();
     router.replace('/login');
   }
 

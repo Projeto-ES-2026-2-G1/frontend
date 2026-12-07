@@ -141,7 +141,7 @@ export function subscribeAuthSession(listener: () => void): () => void {
 /**
  * Indica se há uma sessão autenticada ativa (com token persistido).
  */
-export function isLoggedIn(): boolean {
+export function isLogggedIn(): boolean {
   return Boolean(getAuthSession()?.token);
 }
 

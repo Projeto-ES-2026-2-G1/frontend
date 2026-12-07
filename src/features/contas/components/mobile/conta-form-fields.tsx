@@ -7,7 +7,7 @@ import {
   TextField,
   type ActionSheetOption,
 } from '@shared/components';
-import { maskCurrency } from '../../forms';
+import { maskCurrency } from '@shared/utils/masks';
 import type { UseContaForm } from '../../hooks/use-conta-form';
 import type { TipoConta } from '../../types/contas';
 

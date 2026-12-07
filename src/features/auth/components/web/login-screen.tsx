@@ -19,7 +19,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { BrandColors, FontFamily, useResponsive } from '@shared';
 import { useIsLoggedIn } from '../../hooks';
-import { getPostAuthRoute } from '../../service';
+import { getPostAuthRoute } from '../../service/web/auth.service';
 import type { AuthCardActive, AuthCardHandle } from '../../types';
 import { ForgotPasswordCard } from './forgot-password-card';
 import { CheckIcon } from './icons';

@@ -13,7 +13,7 @@ import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Logo, LogoText, PrimaryButton, TextField } from '@shared/components';
 import { colors, FontFamily, radius, shadow } from '@shared/constants';
-import { logIn } from '../../service';
+import { loggIn } from '../../service';
 
 export interface LoginScreenMobileProps {
   onLogin?: (login: string, password: string) => void;
@@ -36,7 +36,7 @@ export function LoginScreenMobile({
     if (onLogin) {
       onLogin(login, password);
     } else {
-      logIn();
+      loggIn();
       router.replace('/dashboard');
     }
   }
