@@ -8,6 +8,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuthUserId } from '@features/auth';
 import type { Company, CompanyPayload } from '../types';
 import {
   createCompany as createCompanyRequest,
@@ -48,13 +49,20 @@ export interface CompanyProviderProps {
  */
 export function CompanyProvider({ children }: CompanyProviderProps) {
   const queryClient = useQueryClient();
+  const authUserId = useAuthUserId();
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(() =>
     readStoredActiveCompanyId()
   );
 
+  const companiesQueryKey = useMemo(
+    () => [...COMPANIES_QUERY_KEY, authUserId ?? 'anonymous'] as const,
+    [authUserId]
+  );
+
   const companiesQuery = useQuery({
-    queryKey: COMPANIES_QUERY_KEY,
+    queryKey: companiesQueryKey,
     queryFn: listCompanies,
+    enabled: Boolean(authUserId),
   });
 
   const companies = useMemo(() => companiesQuery.data ?? [], [companiesQuery.data]);
@@ -90,10 +98,11 @@ export function CompanyProvider({ children }: CompanyProviderProps) {
     mutationFn: (payload: CompanyPayload) => createCompanyRequest(payload),
     onSuccess: async (created) => {
       const refreshed = await listCompanies();
-      queryClient.setQueryData(COMPANIES_QUERY_KEY, refreshed);
+      queryClient.setQueryData(companiesQueryKey, refreshed);
       if (refreshed.length === 1 || created.isPrimary) {
         setActiveCompanyId(created.id);
       }
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
@@ -102,20 +111,23 @@ export function CompanyProvider({ children }: CompanyProviderProps) {
       updateCompanyRequest(id, payload),
     onSuccess: async () => {
       const refreshed = await listCompanies();
-      queryClient.setQueryData(COMPANIES_QUERY_KEY, refreshed);
+      queryClient.setQueryData(companiesQueryKey, refreshed);
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
   const setPrimaryMutation = useMutation({
     mutationFn: (id: string) => setPrimaryCompanyRequest(id),
-    onSuccess: (updatedCompanies) => {
-      queryClient.setQueryData(COMPANIES_QUERY_KEY, updatedCompanies);
+    onSuccess: async (updatedCompanies) => {
+      queryClient.setQueryData(companiesQueryKey, updatedCompanies);
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
   const reloadCompanies = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY });
-  }, [queryClient]);
+    if (!authUserId) return;
+    await queryClient.invalidateQueries({ queryKey: companiesQueryKey });
+  }, [authUserId, companiesQueryKey, queryClient]);
 
   const createCompany = useCallback(
     (payload: CompanyPayload) => createMutation.mutateAsync(payload),

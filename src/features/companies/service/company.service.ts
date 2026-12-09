@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios';
-import { apiClient } from '@shared/api';
+import { apiClient, getApiBaseUrl } from '@shared/api';
 import type { Company, CompanyPayload } from '../types';
 import { normalizeCnpjDigits } from '../validation';
 
@@ -22,10 +22,6 @@ const DEFAULT_COMPANIES: Company[] = [
 
 let memoryCompanies: Company[] = DEFAULT_COMPANIES.map((company) => ({ ...company }));
 let memoryActiveCompanyId: string | null = DEFAULT_COMPANIES[0].id;
-
-function getApiBaseUrl(): string {
-  return process.env.EXPO_PUBLIC_API_URL?.trim() ?? '';
-}
 
 function hasWebStorage(): boolean {
   return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
