@@ -135,6 +135,7 @@ export function AccountProvider({ children }: AccountProviderProps) {
     onSuccess: async () => {
       const refreshed = await listAccounts(resolvedUserId);
       queryClient.setQueryData(accountsQueryKey, refreshed);
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
@@ -144,6 +145,7 @@ export function AccountProvider({ children }: AccountProviderProps) {
     onSuccess: async () => {
       const refreshed = await listAccounts(resolvedUserId);
       queryClient.setQueryData(accountsQueryKey, refreshed);
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
@@ -152,6 +154,7 @@ export function AccountProvider({ children }: AccountProviderProps) {
     onSuccess: async () => {
       const refreshed = await listAccounts(resolvedUserId);
       queryClient.setQueryData(accountsQueryKey, refreshed);
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
