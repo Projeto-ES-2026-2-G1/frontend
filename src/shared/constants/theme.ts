@@ -93,9 +93,11 @@ export const FontFamily = {
 
 /**
  * Quebras de layout do site original, em px:
+ * 600px (viewport mobile para pré-visualização em dev na web),
  * 900px (painéis do login empilham), 800px e 1100px (grid do dashboard).
  */
 export const Breakpoints = {
+  mobileViewport: 600,
   loginStacked: 900,
   dashboardCompact: 800,
   dashboardMedium: 1100,

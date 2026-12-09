@@ -1,11 +1,15 @@
-import { useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 import { Breakpoints } from '../constants/theme';
 
 export interface ResponsiveLayout {
   /** Largura atual da janela/tela, em px. */
   width: number;
+  /** Altura atual da janela/tela, em px. */
+  height: number;
   /** Quantidade de colunas do resumo e dos atalhos (igual às media queries). */
   columns: 1 | 2 | 3;
+  /** Até 600px: viewport compacto equivalente a um celular. */
+  isMobileViewport: boolean;
   /** Até 1100px: as linhas de cartões empilham verticalmente. */
   isCardsStacked: boolean;
   /** Até 800px: o menu lateral vira uma faixa horizontal no topo. */
@@ -18,7 +22,7 @@ export interface ResponsiveLayout {
  * Espelha as media queries do site original usando a largura da janela.
  */
 export function useResponsive(): ResponsiveLayout {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
 
   const columns: ResponsiveLayout['columns'] =
     width > Breakpoints.dashboardMedium
@@ -29,9 +33,20 @@ export function useResponsive(): ResponsiveLayout {
 
   return {
     width,
+    height,
     columns,
+    isMobileViewport: width <= Breakpoints.mobileViewport,
     isCardsStacked: width <= Breakpoints.dashboardMedium,
     isMenuInline: width <= Breakpoints.dashboardCompact,
     isLoginStacked: width <= Breakpoints.loginStacked,
   };
+}
+
+/**
+ * Em desenvolvimento na Web, alterna para os componentes Mobile quando a janela
+ * está em largura de celular (<= 600px) para facilitar testes sem emulador.
+ */
+export function useIsDevMobileWebPreview(): boolean {
+  const { isMobileViewport } = useResponsive();
+  return __DEV__ && Platform.OS === 'web' && isMobileViewport;
 }

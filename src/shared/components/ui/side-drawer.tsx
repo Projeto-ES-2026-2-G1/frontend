@@ -1,18 +1,19 @@
 import React, { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Animated,
-  Dimensions,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, radius } from '@shared/constants';
+import { colors, FontFamily, radius } from '@shared/constants';
 
 export type DrawerItem = {
   key: string;
@@ -31,10 +32,11 @@ export type SideDrawerProps = {
   sections?: DrawerSection[];
   activeKey?: string;
   onSelectItem?: (key: string) => void;
+  header?: ReactNode;
   footer?: ReactNode;
 };
 
-const PANEL_W = Math.min(300, Dimensions.get('window').width * 0.8);
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 export function SideDrawer({ visible, ...panelProps }: SideDrawerProps) {
   return (
@@ -57,16 +59,19 @@ function DrawerPanel({
   sections = [],
   activeKey,
   onSelectItem,
+  header,
   footer,
 }: Omit<SideDrawerProps, 'visible'>) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const panelWidth = Math.min(300, Math.max(240, windowWidth * 0.8));
   const [progress] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     Animated.timing(progress, {
       toValue: 1,
       duration: 220,
-      useNativeDriver: true,
+      useNativeDriver: USE_NATIVE_DRIVER,
     }).start();
   }, [progress]);
 
@@ -75,17 +80,17 @@ function DrawerPanel({
       Animated.timing(progress, {
         toValue: 0,
         duration: 180,
-        useNativeDriver: true,
+        useNativeDriver: USE_NATIVE_DRIVER,
       }).start(({ finished }) => {
         if (finished) after();
       });
     },
-    [progress],
+    [progress]
   );
 
   const translateX = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [-PANEL_W, 0],
+    outputRange: [-panelWidth, 0],
   });
 
   return (
@@ -102,13 +107,15 @@ function DrawerPanel({
         style={[
           styles.panel,
           {
-            width: PANEL_W,
+            width: panelWidth,
             paddingTop: insets.top + 16,
             paddingBottom: insets.bottom + 16,
             transform: [{ translateX }],
           },
         ]}
       >
+        {header ? <View style={styles.header}>{header}</View> : null}
+
         <ScrollView style={styles.flex} showsVerticalScrollIndicator={false}>
           {sections.map((section, index) => (
             <View
@@ -135,6 +142,7 @@ function DrawerPanel({
                     }
                     activeOpacity={0.7}
                     accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
                   >
                     <Feather
                       name={item.icon}
@@ -183,6 +191,13 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.lg,
     borderBottomRightRadius: radius.lg,
   },
+  header: {
+    paddingHorizontal: 12,
+    paddingBottom: 16,
+    marginBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
   section: { marginBottom: 8 },
   sectionDivider: {
     marginTop: 8,
@@ -191,8 +206,8 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   sectionTitle: {
+    fontFamily: FontFamily.bodyBold,
     fontSize: 11,
-    fontWeight: '700',
     letterSpacing: 0.6,
     color: colors.textMuted,
     marginBottom: 6,
@@ -207,8 +222,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   itemActive: { backgroundColor: colors.primaryTint },
-  itemLabel: { fontSize: 15, fontWeight: '600', color: colors.text },
-  itemLabelActive: { fontWeight: '700', color: colors.primary },
+  itemLabel: {
+    fontFamily: FontFamily.bodyMedium,
+    fontSize: 15,
+    color: colors.text,
+  },
+  itemLabelActive: {
+    fontFamily: FontFamily.bodyBold,
+    color: colors.primary,
+  },
   footer: {
     paddingTop: 14,
     paddingHorizontal: 12,

@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
   Animated,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
-import { colors, radius } from '@shared/constants';
+import { colors, FontFamily, radius } from '@shared/constants';
 
 export type SegmentedOption<T> = { key: T; label: string };
 
@@ -15,27 +18,32 @@ type SegmentedControlProps<T extends string | number> = {
   value: T;
   onChange: (key: T) => void;
   size?: 'sm' | 'md';
+  style?: StyleProp<ViewStyle>;
 };
 
 const PADDING = 4;
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 export function SegmentedControl<T extends string | number>({
   options,
   value,
   onChange,
   size = 'md',
+  style,
 }: SegmentedControlProps<T>) {
   const [width, setWidth] = useState(0);
   const [x] = useState(() => new Animated.Value(0));
   const small = size === 'sm';
 
-  const segmentW = width > 0 ? (width - PADDING * 2) / options.length : 0;
+  const segmentW =
+    width > 0 && options.length > 0 ? (width - PADDING * 2) / options.length : 0;
   const index = options.findIndex((o) => o.key === value);
 
   useEffect(() => {
+    if (segmentW <= 0) return;
     Animated.spring(x, {
       toValue: Math.max(index, 0) * segmentW,
-      useNativeDriver: true,
+      useNativeDriver: USE_NATIVE_DRIVER,
       bounciness: 0,
       speed: 20,
     }).start();
@@ -43,7 +51,7 @@ export function SegmentedControl<T extends string | number>({
 
   return (
     <View
-      style={[styles.track, small && styles.trackSm]}
+      style={[styles.track, small && styles.trackSm, style]}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
     >
       {segmentW > 0 && (
@@ -72,6 +80,7 @@ export function SegmentedControl<T extends string | number>({
                 small && styles.textSm,
                 active && styles.textActive,
               ]}
+              numberOfLines={1}
             >
               {o.label}
             </Text>
@@ -109,9 +118,17 @@ const styles = StyleSheet.create({
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 6,
   },
   segmentSm: { height: 28 },
-  text: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
+  text: {
+    fontFamily: FontFamily.bodyMedium,
+    fontSize: 13,
+    color: colors.textMuted,
+  },
   textSm: { fontSize: 11 },
-  textActive: { fontWeight: '700', color: colors.primary },
+  textActive: {
+    fontFamily: FontFamily.bodyBold,
+    color: colors.primary,
+  },
 });
