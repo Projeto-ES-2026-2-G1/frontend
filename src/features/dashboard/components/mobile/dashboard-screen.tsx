@@ -1,39 +1,40 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  ScrollView,
   FlatList,
-  TouchableOpacity,
-  StyleSheet,
-  Dimensions,
   NativeScrollEvent,
   NativeSyntheticEvent,
-  StatusBar,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Redirect, router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import {
+  FeedbackBanner,
   Logo,
   LogoText,
+  MobileAppShell,
+  MobileBottomTabBar,
+  SearchBar,
   SegmentedControl,
-  SideDrawer,
-  type DrawerSection,
+  type MobileDrawerKey,
 } from '@shared/components';
-import { colors as theme, radius, shadow } from '@shared';
+import { colors as theme, FontFamily, radius, shadow } from '@shared';
 import { formatCurrency, formatMonthYear } from '@shared/utils/formatters';
-import { logOut } from '@/features/auth';
-import { router } from 'expo-router';
-import {
-  useCashFlow,
-  useCompanies,
-  useOverview,
-} from '../../hooks/use-dashboard-data';
-import {
-  createEmptyCashFlow,
-  createEmptyOverview,
-} from '../../service/dashboard.service';
+import { getAuthUser, logOut, useIsLoggedIn } from '@features/auth';
+import { useCompanies } from '@features/companies/context';
+import { TransactionFormSheetMobile } from '@features/transactions/components/mobile/transaction-form-sheet';
+import { TransferFormSheetMobile } from '@features/transactions/components/mobile/transfer-form-sheet';
+import { useTransactions } from '@features/transactions/context';
+import type {
+  FinancialTransaction,
+  TransactionContext,
+  TransactionType,
+} from '@features/transactions/types';
+import { useMobileDashboardData } from '../../hooks/use-dashboard-data';
 import type {
   CashFlowPeriod,
   CategoryShare,
@@ -45,6 +46,8 @@ import type {
 } from '../../types/overview';
 import { OverviewFilter } from './overview-filter';
 import { QuickActionsMenu, type QuickAction } from './quick-actions-menu';
+
+export { MobileBottomTabBar as BottomTabBar };
 
 const colors = {
   ...theme,
@@ -62,29 +65,13 @@ type Kpi = {
   color?: boolean;
 };
 
-const NO_COMPANIES: Company[] = [];
-
-const DRAWER_SECTIONS: DrawerSection[] = [
-  { items: [{ key: 'inicio', label: 'Início', icon: 'home' }] },
-  {
-    title: 'Gerenciamento',
-    items: [
-      { key: 'empresas', label: 'Empresas', icon: 'briefcase' },
-      { key: 'contas', label: 'Contas', icon: 'credit-card' },
-      { key: 'categorias', label: 'Categorias', icon: 'tag' },
-    ],
-  },
-];
-
 const PERIOD_OPTIONS: { key: CashFlowPeriod; label: string }[] = [
   { key: 3, label: '3 meses' },
   { key: 6, label: '6 meses' },
   { key: 12, label: '12 meses' },
 ];
 
-const { width: SCREEN_W } = Dimensions.get('window');
 const H_PAD = 24;
-const KPI_W = SCREEN_W * 0.42;
 const KPI_GAP = 12;
 const LIST_MAX_H = 270;
 const CHART_H = 110;
@@ -136,6 +123,12 @@ function formatEntryDate(iso: string): string {
   return day && month ? `${day}/${month}` : iso;
 }
 
+function resolveGreetingName(): string | null {
+  const rawName = getAuthUser()?.name?.trim();
+  if (!rawName) return null;
+  return rawName.split(/\s+/)[0] ?? null;
+}
+
 /* ------------------------------------------------------------------ */
 /* Peças da tela                                                       */
 /* ------------------------------------------------------------------ */
@@ -165,11 +158,16 @@ function Header({
 }
 
 function KpiCarousel({ kpis }: { kpis: Kpi[] }) {
+  const { width: windowWidth } = useWindowDimensions();
+  const kpiWidth = Math.max(150, Math.min(220, Math.round(windowWidth * 0.44)));
   const [index, setIndex] = useState(0);
+
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.round(e.nativeEvent.contentOffset.x / (KPI_W + KPI_GAP));
-    if (i !== index) setIndex(i);
+    const i = Math.round(e.nativeEvent.contentOffset.x / (kpiWidth + KPI_GAP));
+    const clamped = Math.max(0, Math.min(kpis.length - 1, i));
+    if (clamped !== index) setIndex(clamped);
   };
+
   return (
     <View>
       <FlatList
@@ -177,7 +175,7 @@ function KpiCarousel({ kpis }: { kpis: Kpi[] }) {
         horizontal
         keyExtractor={(k) => k.id}
         showsHorizontalScrollIndicator={false}
-        snapToInterval={KPI_W + KPI_GAP}
+        snapToInterval={kpiWidth + KPI_GAP}
         decelerationRate="fast"
         contentContainerStyle={{ paddingHorizontal: H_PAD }}
         ItemSeparatorComponent={() => <View style={{ width: KPI_GAP }} />}
@@ -187,6 +185,7 @@ function KpiCarousel({ kpis }: { kpis: Kpi[] }) {
           <View
             style={[
               s.kpi,
+              { width: kpiWidth },
               item.highlight && s.kpiHighlight,
               item.color && s.kpiColor,
             ]}
@@ -254,7 +253,7 @@ function CashFlowChart({
 
   const colW = Math.max(
     COL_W,
-    width > 0 ? Math.floor(width / data.length) : 0,
+    width > 0 && data.length > 0 ? Math.floor(width / data.length) : 0
   );
 
   return (
@@ -294,10 +293,13 @@ function CashFlowChart({
             scrollRef.current?.scrollToEnd({ animated: false })
           }
         >
-          {data.map((c) => (
-            <View key={c.label} style={[s.chartCol, { width: colW }]}>
+          {data.map((c, idx) => (
+            <View key={`${c.label}-${idx}`} style={[s.chartCol, { width: colW }]}>
               <View
-                style={[s.row, { alignItems: 'flex-end', height: CHART_H, gap: 4 }]}
+                style={[
+                  s.row,
+                  { alignItems: 'flex-end', height: CHART_H, gap: 4 },
+                ]}
               >
                 <View
                   style={[
@@ -339,7 +341,7 @@ const Legend = ({ color, label }: { color: string; label: string }) => (
         marginRight: 4,
       }}
     />
-    <Text style={{ fontSize: 9, color: colors.muted }}>{label}</Text>
+    <Text style={s.legendLabel}>{label}</Text>
   </View>
 );
 
@@ -361,16 +363,19 @@ const Tag = ({ label, negative }: { label: string; negative?: boolean }) => (
 function LatestEntries({
   entries,
   searching,
+  onPressViewAll,
+  onSelectEntry,
 }: {
   entries: OverviewEntry[];
   searching: boolean;
+  onPressViewAll: () => void;
+  onSelectEntry: (entry: OverviewEntry) => void;
 }) {
   return (
     <View style={[s.card, s.mx]}>
       <View style={[s.rowBetween, s.cardHeader]}>
         <Text style={s.cardTitle}>Últimos lançamentos</Text>
-        {/* TODO: navegar para a lista completa de lançamentos. */}
-        <TouchableOpacity>
+        <TouchableOpacity onPress={onPressViewAll} accessibilityRole="button">
           <Text style={s.link}>Ver todos</Text>
         </TouchableOpacity>
       </View>
@@ -390,7 +395,13 @@ function LatestEntries({
           {entries.map((e, i) => {
             const neg = e.amount < 0;
             return (
-              <View key={e.id} style={[s.listItem, i > 0 && s.divider]}>
+              <TouchableOpacity
+                key={e.id}
+                style={[s.listItem, i > 0 && s.divider]}
+                onPress={() => onSelectEntry(e)}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+              >
                 <View style={{ flex: 1 }}>
                   <Text style={s.itemTitle}>{e.title}</Text>
                   <View style={[s.row, { marginTop: 4 }]}>
@@ -407,7 +418,7 @@ function LatestEntries({
                   {neg ? '- ' : '+ '}
                   {formatCurrency(Math.abs(e.amount))}
                 </Text>
-              </View>
+              </TouchableOpacity>
             );
           })}
         </ScrollView>
@@ -419,9 +430,15 @@ function LatestEntries({
 function ExpensesByCategory({ items }: { items: CategoryShare[] }) {
   return (
     <View style={[s.card, s.mx]}>
-      <Text style={[s.cardTitle, { marginBottom: 12 }]}>
-        Despesas por categoria
-      </Text>
+      <View style={[s.rowBetween, { marginBottom: 12 }]}>
+        <Text style={s.cardTitle}>Despesas por categoria</Text>
+        <TouchableOpacity
+          onPress={() => router.push('/categorias')}
+          accessibilityRole="button"
+        >
+          <Text style={s.link}>Gerenciar</Text>
+        </TouchableOpacity>
+      </View>
 
       {items.length === 0 ? (
         <Text style={s.empty}>Sem despesas neste período.</Text>
@@ -457,59 +474,6 @@ function ExpensesByCategory({ items }: { items: CategoryShare[] }) {
   );
 }
 
-type TabKey = 'inicio' | 'mov' | 'rel' | 'perfil';
-const TABS: {
-  key: TabKey;
-  label: string;
-  icon: keyof typeof Feather.glyphMap;
-}[] = [
-  { key: 'inicio', label: 'Início', icon: 'home' },
-  { key: 'mov', label: 'Histórico', icon: 'clock' },
-  { key: 'rel', label: 'Relatórios', icon: 'trending-up' },
-  { key: 'perfil', label: 'Perfil', icon: 'user' },
-];
-
-export function BottomTabBar({
-  active = 'inicio',
-  onChange,
-}: {
-  active?: TabKey;
-  onChange?: (k: TabKey) => void;
-}) {
-  return (
-    <SafeAreaView edges={['bottom']} style={s.tabBar}>
-      {TABS.map((t) => {
-        const on = t.key === active;
-        return (
-          <TouchableOpacity
-            key={t.key}
-            style={s.tab}
-            onPress={() => onChange?.(t.key)}
-          >
-            <View
-              style={[s.tabIcon, on && { backgroundColor: colors.primaryTint }]}
-            >
-              <Feather
-                name={t.icon}
-                size={20}
-                color={on ? colors.primary : colors.muted}
-              />
-            </View>
-            <Text
-              style={[
-                s.tabLabel,
-                on && { color: colors.primary, fontWeight: '700' },
-              ]}
-            >
-              {t.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-    </SafeAreaView>
-  );
-}
-
 export type DashboardScreenMobileProps = {
   onLogout?: () => void;
   onNavigate?: (key: string) => void;
@@ -521,25 +485,35 @@ export function DashboardScreenMobile({
   onNavigate,
   onQuickAction,
 }: DashboardScreenMobileProps) {
+  const authenticated = useIsLoggedIn();
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [txSheetOpen, setTxSheetOpen] = useState(false);
+  const [txDefaultType, setTxDefaultType] = useState<TransactionType>('EXPENSE');
+  const [editingTx, setEditingTx] = useState<FinancialTransaction | null>(null);
+  const [transferSheetOpen, setTransferSheetOpen] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [filter, setFilter] = useState<DashboardFilter>({ scope: 'personal' });
-
-  const { data: companiesData } = useCompanies();
-  const companies = companiesData ?? NO_COMPANIES;
-
-  const { data } = useOverview(filter);
   const [period, setPeriod] = useState<CashFlowPeriod>(6);
-  const { data: cashFlowData } = useCashFlow(filter, period);
-  const emptyCashFlow = useMemo(() => createEmptyCashFlow(period), [period]);
-  const cashFlow = cashFlowData ?? emptyCashFlow;
-  const emptyOverview = useMemo(() => createEmptyOverview(), []);
-  const overview = data ?? emptyOverview;
+
+  const { companies: fullCompanies, activeCompany } = useCompanies();
+  const { transactions } = useTransactions();
+  const companies = useMemo<Company[]>(
+    () =>
+      fullCompanies.map((company) => ({
+        id: company.id,
+        name: company.name,
+        isPrimary: company.isPrimary,
+      })),
+    [fullCompanies]
+  );
+
+  const { overview, cashFlow } = useMobileDashboardData(filter, period);
 
   const kpis = useMemo(
     () => buildKpis(overview, balanceCaption(filter, companies)),
-    [overview, filter, companies],
+    [overview, filter, companies]
   );
 
   const term = query.trim().toLowerCase();
@@ -549,38 +523,93 @@ export function DashboardScreenMobile({
         ? overview.entries.filter(
             (e) =>
               e.title.toLowerCase().includes(term) ||
-              e.category.toLowerCase().includes(term),
+              e.category.toLowerCase().includes(term)
           )
         : overview.entries,
-    [overview.entries, term],
+    [overview.entries, term]
   );
 
-  const monthYear = formatMonthYear(new Date());
+  if (!authenticated) {
+    return <Redirect href="/login" />;
+  }
 
-  function handleSelectItem(key: string) {
-    setMenuOpen(false);
-    if (key === 'inicio') {
-      router.replace('/dashboard');
+  const monthYear = formatMonthYear(new Date());
+  const firstName = resolveGreetingName();
+
+  function handleSelectDrawerItem(key: MobileDrawerKey) {
+    if (onNavigate) {
+      onNavigate(key);
       return;
     }
-    onNavigate?.(key);
+    if (key === 'inicio') return;
+    if (key === 'fluxo-de-caixa') {
+      router.push('/fluxo-de-caixa');
+    } else if (key === 'empresas') {
+      router.push('/empresas');
+    } else if (key === 'contas') {
+      router.push('/contas');
+    } else if (key === 'categorias') {
+      router.push('/categorias');
+    }
   }
+
+  const defaultModalContext: TransactionContext =
+    filter.scope === 'personal' ? 'PERSONAL' : 'COMPANY';
+
+  const defaultTransferDirection =
+    filter.scope === 'personal'
+      ? 'PERSONAL_TO_COMPANY'
+      : 'COMPANY_TO_PERSONAL';
 
   function handleQuickAction(action: QuickAction) {
     setAddOpen(false);
-    onQuickAction?.(action);
+    if (onQuickAction) {
+      onQuickAction(action);
+      return;
+    }
+
+    if (action === 'transferencia') {
+      setTransferSheetOpen(true);
+      return;
+    }
+
+    setEditingTx(null);
+    setTxDefaultType(action === 'receita' ? 'INCOME' : 'EXPENSE');
+    setTxSheetOpen(true);
+  }
+
+  function handleSelectEntry(entry: OverviewEntry) {
+    const full = transactions.find((tx) => tx.id === entry.id);
+    if (!full) {
+      router.push('/fluxo-de-caixa');
+      return;
+    }
+    setEditingTx(full);
+    setTxDefaultType(full.type);
+    setTxSheetOpen(true);
   }
 
   function handleLogout() {
     setMenuOpen(false);
-    if (onLogout) return onLogout();
+    if (onLogout) {
+      onLogout();
+      return;
+    }
     logOut();
     router.replace('/login');
   }
 
   return (
-    <SafeAreaView edges={['top']} style={s.safe}>
-      <StatusBar barStyle="dark-content" />
+    <MobileAppShell
+      hideHeader
+      activeDrawerKey="inicio"
+      activeTab="inicio"
+      activeCompanyName={activeCompany?.name}
+      drawerOpen={menuOpen}
+      onDrawerOpenChange={setMenuOpen}
+      onSelectDrawerItem={handleSelectDrawerItem}
+      onLogout={handleLogout}
+    >
       <ScrollView
         contentContainerStyle={{ paddingBottom: 24 }}
         showsVerticalScrollIndicator={false}
@@ -590,18 +619,24 @@ export function DashboardScreenMobile({
             onLogoPress={() => setMenuOpen(true)}
             onAddPress={() => setAddOpen(true)}
           />
-          <Text style={s.hello}>Olá, bem-vindo de volta</Text>
-          <Text style={s.subtitle}>Resumo financeiro de {monthYear}</Text>
-          <View style={s.search}>
-            <Feather name="search" size={16} color={colors.muted} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Buscar lançamentos"
-              placeholderTextColor={colors.placeholder}
-              style={s.searchInput}
+          {feedback ? (
+            <FeedbackBanner
+              variant="success"
+              message={feedback}
+              onDismiss={() => setFeedback(null)}
+              style={s.feedbackBanner}
             />
-          </View>
+          ) : null}
+          <Text style={s.hello}>
+            {firstName ? `Olá, ${firstName}` : 'Olá, bem-vindo de volta'}
+          </Text>
+          <Text style={s.subtitle}>Resumo financeiro de {monthYear}</Text>
+          <SearchBar
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Buscar lançamentos"
+            style={s.search}
+          />
           <Text style={s.overview}>Visão geral · {monthYear}</Text>
           <OverviewFilter
             value={filter}
@@ -612,44 +647,60 @@ export function DashboardScreenMobile({
 
         <KpiCarousel kpis={kpis} />
         <View style={s.gap} />
-        <CashFlowChart data={cashFlow} period={period} onPeriodChange={setPeriod} />
+        <CashFlowChart
+          data={cashFlow}
+          period={period}
+          onPeriodChange={setPeriod}
+        />
         <View style={s.gap} />
-        <LatestEntries entries={entries} searching={term.length > 0} />
+        <LatestEntries
+          entries={entries}
+          searching={term.length > 0}
+          onPressViewAll={() => router.push('/fluxo-de-caixa')}
+          onSelectEntry={handleSelectEntry}
+        />
         <View style={s.gap} />
         <ExpensesByCategory items={overview.expensesByCategory} />
         <View style={s.gap} />
       </ScrollView>
-      <BottomTabBar />
-      <SideDrawer
-        visible={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        sections={DRAWER_SECTIONS}
-        activeKey="inicio"
-        onSelectItem={handleSelectItem}
-        footer={
-          <TouchableOpacity
-            style={s.logout}
-            onPress={handleLogout}
-            activeOpacity={0.7}
-          >
-            <Feather name="log-out" size={18} color={theme.primary} />
-            <Text style={s.logoutText}>Sair</Text>
-          </TouchableOpacity>
-        }
-      />
+
       <QuickActionsMenu
         visible={addOpen}
         onClose={() => setAddOpen(false)}
         onSelect={handleQuickAction}
       />
-    </SafeAreaView>
+
+      <TransactionFormSheetMobile
+        visible={txSheetOpen}
+        transaction={editingTx}
+        defaultType={txDefaultType}
+        defaultContext={defaultModalContext}
+        onClose={() => {
+          setTxSheetOpen(false);
+          setEditingTx(null);
+        }}
+        onSaved={(saved, wasEditing) =>
+          setFeedback(
+            wasEditing
+              ? `Lançamento "${saved.description}" atualizado com sucesso.`
+              : `Lançamento "${saved.description}" registrado com sucesso.`
+          )
+        }
+      />
+
+      <TransferFormSheetMobile
+        visible={transferSheetOpen}
+        defaultDirection={defaultTransferDirection}
+        onClose={() => setTransferSheetOpen(false)}
+        onSaved={() => setFeedback('Transferência registrada com sucesso.')}
+      />
+    </MobileAppShell>
   );
 }
 
 export default DashboardScreenMobile;
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
   mx: { marginHorizontal: H_PAD },
   gap: { height: 20 },
   row: { flexDirection: 'row', alignItems: 'center' },
@@ -676,30 +727,27 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     ...shadow,
   },
-  logout: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logoutText: { fontSize: 14, fontWeight: '700', color: theme.primary },
 
   hello: {
-    fontSize: 19,
-    fontWeight: '700',
+    fontFamily: FontFamily.title,
+    fontSize: 20,
     color: colors.primary,
     marginTop: 18,
   },
-  subtitle: { fontSize: 12, color: colors.muted, marginTop: 4 },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 30,
-    paddingHorizontal: 14,
-    height: 40,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
+  feedbackBanner: {
+    marginTop: 14,
   },
-  searchInput: { flex: 1, fontSize: 13, color: colors.text },
+  subtitle: {
+    fontFamily: FontFamily.body,
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 4,
+  },
+  search: {
+    marginTop: 22,
+  },
   overview: {
+    fontFamily: FontFamily.bodyMedium,
     fontSize: 13,
     color: colors.muted,
     marginTop: 20,
@@ -707,7 +755,6 @@ const s = StyleSheet.create({
   },
 
   kpi: {
-    width: KPI_W,
     minHeight: 108,
     borderRadius: radius.lg,
     ...shadow,
@@ -716,15 +763,23 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
   },
   kpiHighlight: { backgroundColor: colors.primary },
-  kpiLabel: { fontSize: 11, color: colors.muted },
+  kpiLabel: {
+    fontFamily: FontFamily.bodyMedium,
+    fontSize: 11,
+    color: colors.muted,
+  },
   kpiColor: { backgroundColor: colors.primarySoft },
   kpiValue: {
+    fontFamily: FontFamily.title,
     fontSize: 18,
-    fontWeight: '800',
     color: colors.text,
     marginVertical: 8,
   },
-  kpiCaption: { fontSize: 10, color: colors.muted },
+  kpiCaption: {
+    fontFamily: FontFamily.body,
+    fontSize: 10,
+    color: colors.muted,
+  },
   dots: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -745,9 +800,18 @@ const s = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  cardTitle: { fontSize: 14, fontWeight: '700', color: colors.primary },
-  link: { fontSize: 11, fontWeight: '700', color: colors.primary },
+  cardTitle: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 14,
+    color: colors.primary,
+  },
+  link: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 11,
+    color: colors.primary,
+  },
   empty: {
+    fontFamily: FontFamily.body,
     fontSize: 12,
     color: colors.muted,
     textAlign: 'center',
@@ -758,7 +822,17 @@ const s = StyleSheet.create({
   periodRow: { marginTop: 12 },
   chartCol: { alignItems: 'center' },
   bar: { width: BAR_W, borderRadius: 2 },
-  chartLabel: { fontSize: 9, color: colors.muted, marginTop: 8 },
+  chartLabel: {
+    fontFamily: FontFamily.body,
+    fontSize: 9,
+    color: colors.muted,
+    marginTop: 8,
+  },
+  legendLabel: {
+    fontFamily: FontFamily.body,
+    fontSize: 9,
+    color: colors.muted,
+  },
 
   listItem: {
     flexDirection: 'row',
@@ -767,14 +841,34 @@ const s = StyleSheet.create({
     gap: 12,
   },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
-  itemTitle: { fontSize: 12, fontWeight: '600', color: colors.text },
-  itemDate: { fontSize: 9, color: colors.muted, marginLeft: 6 },
-  amount: { fontSize: 11, fontWeight: '700' },
+  itemTitle: {
+    fontFamily: FontFamily.bodyMedium,
+    fontSize: 12,
+    color: colors.text,
+  },
+  itemDate: {
+    fontFamily: FontFamily.body,
+    fontSize: 9,
+    color: colors.muted,
+    marginLeft: 6,
+  },
+  amount: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 11,
+  },
   tag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
-  tagText: { fontSize: 9, fontWeight: '700' },
+  tagText: { fontFamily: FontFamily.bodyBold, fontSize: 9 },
 
-  catName: { fontSize: 12, color: colors.text },
-  catPct: { fontSize: 11, fontWeight: '700', color: colors.text },
+  catName: {
+    fontFamily: FontFamily.bodyMedium,
+    fontSize: 12,
+    color: colors.text,
+  },
+  catPct: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 11,
+    color: colors.text,
+  },
   track: {
     height: 5,
     borderRadius: 3,
@@ -783,15 +877,4 @@ const s = StyleSheet.create({
     overflow: 'hidden',
   },
   fill: { height: '100%', borderRadius: 3 },
-
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: colors.card,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  tab: { flex: 1, alignItems: 'center' },
-  tabIcon: { paddingHorizontal: 14, paddingVertical: 5, borderRadius: 10 },
-  tabLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
 });

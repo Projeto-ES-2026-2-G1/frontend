@@ -6,16 +6,24 @@ import {
 } from '@shared/api';
 import type { ApiContext, ApiDashboardDto, ApiTransactionType } from '@shared/types';
 import { listAccounts } from '@features/accounts/service';
+import type { BankAccount } from '@features/accounts/types';
 import { roundCurrency } from '@features/accounts/validation';
 import { getAuthToken, getAuthUserId } from '@features/auth/service/auth-session';
 import { readLocalTransactions } from '@features/transactions/service/transaction-storage';
 import { readLocalTransfers } from '@features/transactions/service/transfer-storage';
-import { getCurrentMonthRange } from '@features/transactions/validation';
+import type { FinancialTransaction } from '@features/transactions/types';
+import {
+  getCurrentMonthRange,
+  getPreviousMonthRange,
+  getTodayIsoDate,
+} from '@features/transactions/validation';
 import type {
-  Company,
+  CashFlowPeriod,
+  CategoryShare,
   DashboardFilter,
   DashboardOverview,
   MonthlyCashFlow,
+  OverviewEntry,
 } from '../types/overview';
 
 const MONTH_LABELS = [
@@ -72,24 +80,207 @@ export function createEmptyOverview(): DashboardOverview {
   };
 }
 
-// TODO: trocar pela chamada à API que lista as empresas do usuário.
-export async function fetchCompanies(): Promise<Company[]> {
-  return [];
+function computeVariationPct(current: number, previous: number): number | null {
+  if (previous <= 0) return null;
+  return roundCurrency(((current - previous) / previous) * 100);
 }
 
-// TODO: trocar pela chamada à API do resumo, enviando o filtro
-// (`filter.scope` e `filter.companyId`).
-export async function fetchOverview(filter: DashboardFilter): Promise<DashboardOverview> {
-  void filter;
-  return createEmptyOverview();
+/**
+ * Filtra contas e lançamentos conforme o escopo selecionado no dashboard mobile.
+ */
+export function filterMobileDashboardData(
+  accounts: BankAccount[],
+  transactions: FinancialTransaction[],
+  filter: DashboardFilter
+): {
+  scopedAccounts: BankAccount[];
+  scopedTransactions: FinancialTransaction[];
+} {
+  if (filter.scope === 'personal') {
+    return {
+      scopedAccounts: accounts.filter((acc) => acc.context === 'PERSONAL'),
+      scopedTransactions: transactions.filter((tx) => tx.context === 'PERSONAL'),
+    };
+  }
+
+  const companyAccounts = accounts.filter((acc) => acc.context === 'COMPANY');
+  const companyTransactions = transactions.filter((tx) => tx.context === 'COMPANY');
+
+  if (filter.scope === 'company' && filter.companyId) {
+    const matchingAccounts = companyAccounts.filter(
+      (acc) => acc.companyId === filter.companyId || acc.companyId === null
+    );
+    const allowedAccountIds = new Set(matchingAccounts.map((acc) => acc.id));
+    const matchingTransactions = companyTransactions.filter(
+      (tx) => !tx.bankAccountId || allowedAccountIds.has(tx.bankAccountId)
+    );
+    return {
+      scopedAccounts: matchingAccounts,
+      scopedTransactions: matchingTransactions,
+    };
+  }
+
+  return {
+    scopedAccounts: companyAccounts,
+    scopedTransactions: companyTransactions,
+  };
 }
 
-export async function fetchCashFlow(
+/**
+ * Constrói o resumo do dashboard mobile a partir de contas, lançamentos e métricas da API.
+ */
+export function buildMobileDashboardOverview(
+  accounts: BankAccount[],
+  transactions: FinancialTransaction[],
   filter: DashboardFilter,
-  months: number,
-): Promise<MonthlyCashFlow[]> {
-  void filter;
-  return createEmptyCashFlow(months);
+  metrics?: WebDashboardMetrics
+): DashboardOverview {
+  const { scopedAccounts, scopedTransactions } = filterMobileDashboardData(
+    accounts,
+    transactions,
+    filter
+  );
+
+  const currentRange = getCurrentMonthRange();
+  const previousRange = getPreviousMonthRange();
+
+  let currentIncome = 0;
+  let currentExpenses = 0;
+  let previousIncome = 0;
+  let previousExpenses = 0;
+  const categoryExpenseTotals = new Map<string, number>();
+
+  for (const tx of scopedTransactions) {
+    if (tx.date >= currentRange.startDate && tx.date <= currentRange.endDate) {
+      if (tx.type === 'INCOME') {
+        currentIncome += tx.amount;
+      } else {
+        currentExpenses += tx.amount;
+        const key = tx.category.trim() || 'Outros';
+        categoryExpenseTotals.set(
+          key,
+          roundCurrency((categoryExpenseTotals.get(key) ?? 0) + tx.amount)
+        );
+      }
+    } else if (
+      tx.date >= previousRange.startDate &&
+      tx.date <= previousRange.endDate
+    ) {
+      if (tx.type === 'INCOME') {
+        previousIncome += tx.amount;
+      } else {
+        previousExpenses += tx.amount;
+      }
+    }
+  }
+
+  const localBalance = roundCurrency(
+    scopedAccounts.reduce((sum, acc) => sum + acc.currentBalance, 0)
+  );
+  const useMetricsFallback = filter.scope !== 'company' && Boolean(metrics);
+  const balance =
+    scopedAccounts.length > 0 || !useMetricsFallback || !metrics
+      ? localBalance
+      : filter.scope === 'personal'
+        ? metrics.balances.personal
+        : metrics.balances.company;
+
+  const income =
+    scopedTransactions.length > 0 || !useMetricsFallback || !metrics
+      ? roundCurrency(currentIncome)
+      : metrics.summary.income;
+
+  const expenses =
+    scopedTransactions.length > 0 || !useMetricsFallback || !metrics
+      ? roundCurrency(currentExpenses)
+      : metrics.summary.expense;
+
+  const entries: OverviewEntry[] = [...scopedTransactions]
+    .sort((a, b) => {
+      const dateCmp = b.date.localeCompare(a.date);
+      if (dateCmp !== 0) return dateCmp;
+      return (b.updatedAt ?? b.createdAt ?? '').localeCompare(
+        a.updatedAt ?? a.createdAt ?? ''
+      );
+    })
+    .slice(0, 15)
+    .map((tx) => ({
+      id: tx.id,
+      title: tx.description,
+      category: tx.category,
+      date: tx.date,
+      amount: tx.type === 'EXPENSE' ? -tx.amount : tx.amount,
+    }));
+
+  const totalCategoryExpenses = Array.from(categoryExpenseTotals.values()).reduce(
+    (sum, value) => sum + value,
+    0
+  );
+
+  const expensesByCategory: CategoryShare[] =
+    totalCategoryExpenses > 0
+      ? Array.from(categoryExpenseTotals.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+          .map(([name, total]) => ({
+            name,
+            pct: Math.max(1, Math.round((total / totalCategoryExpenses) * 100)),
+          }))
+      : [];
+
+  return {
+    summary: {
+      balance,
+      income,
+      expenses,
+      receivable: 0,
+      incomeVariationPct: computeVariationPct(currentIncome, previousIncome),
+      expensesVariationPct: computeVariationPct(currentExpenses, previousExpenses),
+      pendingChargesCount: 0,
+    },
+    entries,
+    expensesByCategory,
+  };
+}
+
+/**
+ * Constrói o gráfico mensal de receitas e despesas (3, 6 ou 12 meses) para o mobile.
+ */
+export function buildMobileCashFlow(
+  accounts: BankAccount[],
+  transactions: FinancialTransaction[],
+  filter: DashboardFilter,
+  months: CashFlowPeriod
+): MonthlyCashFlow[] {
+  const { scopedTransactions } = filterMobileDashboardData(
+    accounts,
+    transactions,
+    filter
+  );
+
+  const monthsWindow = lastYearMonths(months, getTodayIsoDate());
+  const buckets = new Map<string, { income: number; expense: number }>(
+    monthsWindow.map((ym) => [ym, { income: 0, expense: 0 }])
+  );
+
+  for (const tx of scopedTransactions) {
+    const ym = tx.date.slice(0, 7);
+    const bucket = buckets.get(ym);
+    if (!bucket) continue;
+    if (tx.type === 'INCOME') {
+      bucket.income = roundCurrency(bucket.income + tx.amount);
+    } else {
+      bucket.expense = roundCurrency(bucket.expense + tx.amount);
+    }
+  }
+
+  return monthsWindow.map((ym) => {
+    const bucket = buckets.get(ym) ?? { income: 0, expense: 0 };
+    return {
+      label: formatYearMonthLabel(ym),
+      income: bucket.income,
+      expense: bucket.expense,
+    };
+  });
 }
 
 export interface WebDashboardQueryParams {
