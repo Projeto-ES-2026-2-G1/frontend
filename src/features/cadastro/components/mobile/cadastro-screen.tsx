@@ -1,74 +1,186 @@
 /**
- * SimpliMei — Tela de Cadastro (Expo / React Native / TypeScript)
+ * SimpliMei — Tela de Cadastro Mobile (integrada ao fluxo real/mock de autenticação e primeira empresa)
  */
-import React, { useMemo, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
+  type TextInput,
 } from 'react-native';
+import { Redirect, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import { logIn } from '@features/auth/service';
-import { Logo, LogoText, PrimaryButton, TextField } from '@shared/components';
+import { queryClient } from '@shared/api';
+import {
+  FeedbackBanner,
+  Logo,
+  LogoText,
+  PrimaryButton,
+  TextField,
+} from '@shared/components';
 import { colors, FontFamily, radius, shadow } from '@shared/constants';
 import {
+  BUSINESS_TYPE_OPTIONS,
+  getAuthErrorMessage,
+  getPostAuthRoute,
+  hasAuthValidationErrors,
+  maskCompanyCnpjInput,
+  maskCpfOrCnpjInput,
+  maskPhoneInput,
+  MAX_EMAIL_LENGTH,
+  MAX_NAME_LENGTH,
+  MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
-  validateCadastro,
-  type CadastroForm, REQUIRED_FIELDS,
-} from '../../validation';
+  registerWithInitialCompany,
+  toRegisterWithCompanyPayload,
+  useIsLoggedIn,
+  validateSignupForm,
+  type AuthSession,
+  type BusinessType,
+  type SignupFormErrors,
+  type SignupFormValues,
+} from '@features/auth';
+import { COMPANIES_QUERY_KEY } from '@features/companies/context';
 
 export interface CadastroScreenMobileProps {
   onGoToLogin?: () => void;
   onSuccess?: () => void;
 }
 
-const INITIAL_FORM: CadastroForm = {
+const INITIAL_VALUES: SignupFormValues = {
   name: '',
+  document: '',
   email: '',
-  telefone: '',
-  CPF: '',
-  nomeEmpresa: '',
-  nomeFantasia: '',
-  negocio: '',
-  CNPJ: '',
-  emailEmpresa: '',
+  phone: '',
   password: '',
-  confirm: '',
+  confirmPassword: '',
+  companyName: '',
+  fantasyName: '',
+  businessType: '',
+  companyCnpj: '',
 };
 
-export function CadastroScreenMobile({ onGoToLogin, onSuccess }: CadastroScreenMobileProps) {
-  const [form, setForm] = useState<CadastroForm>(INITIAL_FORM);
-  const [touched, setTouched] = useState<Partial<Record<keyof CadastroForm, boolean>>>({});
-  const [submitted, setSubmitted] = useState(false);
-  const [loading, setLoading] = useState(false);
+export function CadastroScreenMobile({
+  onGoToLogin,
+  onSuccess,
+}: CadastroScreenMobileProps) {
+  const authenticated = useIsLoggedIn();
+  const nameRef = useRef<TextInput>(null);
+  const documentRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const confirmPasswordRef = useRef<TextInput>(null);
+  const companyNameRef = useRef<TextInput>(null);
+  const fantasyNameRef = useRef<TextInput>(null);
+  const companyCnpjRef = useRef<TextInput>(null);
 
-  const errors = useMemo(() => validateCadastro(form), [form]);
-  const canSubmit = REQUIRED_FIELDS.every((k) => form[k].trim() !== '');
+  const [values, setValues] = useState<SignupFormValues>(INITIAL_VALUES);
+  const [errors, setErrors] = useState<SignupFormErrors>({});
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingSession, setPendingSession] = useState<AuthSession | null>(null);
 
-  const bind = (key: keyof CadastroForm) => ({
-    value: form[key],
-    onChangeText: (v: string) => setForm((prev) => ({ ...prev, [key]: v })),
-    onBlur: () => setTouched((prev) => ({ ...prev, [key]: true })),
-    error: submitted || touched[key] ? errors[key] : undefined,
-  });
+  if (authenticated && !pendingSession) {
+    return <Redirect href={getPostAuthRoute()} />;
+  }
 
-  async function handleSubmit() {
-    setSubmitted(true);
-    if (Object.keys(errors).length > 0) return;
-    setLoading(true);
-    try {
-      // TODO: integrar com o backend (criar conta) usando `form`.
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      logIn();
-      onSuccess?.();
-    } finally {
-      setLoading(false);
+  function updateField<K extends keyof SignupFormValues>(
+    field: K,
+    value: SignupFormValues[K]
+  ) {
+    setValues((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
+    if (apiError) setApiError(null);
+  }
+
+  function handleSelectBusinessType(option: BusinessType) {
+    updateField(
+      'businessType',
+      values.businessType === option ? '' : option
+    );
+  }
+
+  function focusFirstInvalidField(validationErrors: SignupFormErrors) {
+    if (validationErrors.name) {
+      nameRef.current?.focus();
+    } else if (validationErrors.document) {
+      documentRef.current?.focus();
+    } else if (validationErrors.email) {
+      emailRef.current?.focus();
+    } else if (validationErrors.phone) {
+      phoneRef.current?.focus();
+    } else if (validationErrors.password) {
+      passwordRef.current?.focus();
+    } else if (validationErrors.confirmPassword) {
+      confirmPasswordRef.current?.focus();
+    } else if (validationErrors.companyName) {
+      companyNameRef.current?.focus();
+    } else if (validationErrors.fantasyName) {
+      fantasyNameRef.current?.focus();
+    } else if (validationErrors.companyCnpj) {
+      companyCnpjRef.current?.focus();
     }
   }
+
+  async function handleSubmit() {
+    if (isSubmitting) return;
+
+    const validationErrors = validateSignupForm(values);
+    setErrors(validationErrors);
+    setApiError(null);
+
+    if (hasAuthValidationErrors(validationErrors)) {
+      focusFirstInvalidField(validationErrors);
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await registerWithInitialCompany(toRegisterWithCompanyPayload(values), {
+        existingSession: pendingSession,
+        onUserRegistered: (session) => {
+          setPendingSession(session);
+        },
+      });
+      setPendingSession(null);
+      await queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY });
+      if (onSuccess) {
+        onSuccess();
+      } else {
+        router.replace(getPostAuthRoute());
+      }
+    } catch (error) {
+      setApiError(
+        getAuthErrorMessage(
+          error,
+          'Não foi possível concluir seu cadastro. Tente novamente.'
+        )
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  function handleGoToLogin() {
+    if (isSubmitting) return;
+    setPendingSession(null);
+    setApiError(null);
+    if (onGoToLogin) {
+      onGoToLogin();
+    } else {
+      router.replace('/login');
+    }
+  }
+
+  const userFieldsLocked = isSubmitting || pendingSession !== null;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -88,96 +200,242 @@ export function CadastroScreenMobile({ onGoToLogin, onSuccess }: CadastroScreenM
 
           <View style={styles.card}>
             <Text style={styles.title}>Criar conta</Text>
-            <Text style={styles.subtitle}>Preencha os dados para começar a usar.</Text>
+            <Text style={styles.subtitle}>
+              Preencha seus dados e cadastre sua primeira empresa para começar.
+            </Text>
+
+            {apiError ? (
+              <FeedbackBanner
+                variant="error"
+                message={apiError}
+                onDismiss={() => setApiError(null)}
+                style={styles.banner}
+              />
+            ) : null}
+
+            {pendingSession ? (
+              <FeedbackBanner
+                variant="info"
+                title="Conta criada"
+                message="Seus dados pessoais já foram salvos. Revise os dados da primeira empresa abaixo e toque em Concluir cadastro."
+                style={styles.banner}
+              />
+            ) : null}
+
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Seus dados</Text>
+              <Text style={styles.sectionSubtitle}>
+                Informações de acesso pessoal
+              </Text>
+            </View>
 
             <TextField
-              label="Nome ou razão social"
+              ref={nameRef}
+              label="Nome completo *"
               placeholder="Como você quer ser chamado"
+              value={values.name}
+              onChangeText={(text) => updateField('name', text)}
               autoCapitalize="words"
-              {...bind('name')}
+              autoComplete="name"
+              maxLength={MAX_NAME_LENGTH}
+              returnKeyType="next"
+              editable={!userFieldsLocked}
+              error={errors.name}
+              onSubmitEditing={() => documentRef.current?.focus()}
             />
+
             <TextField
-              label="E-mail"
+              ref={documentRef}
+              label="CPF ou CNPJ *"
+              placeholder="000.000.000-00"
+              value={values.document}
+              onChangeText={(text) =>
+                updateField('document', maskCpfOrCnpjInput(text))
+              }
+              keyboardType="number-pad"
+              maxLength={18}
+              returnKeyType="next"
+              editable={!userFieldsLocked}
+              error={errors.document}
+              onSubmitEditing={() => emailRef.current?.focus()}
+              style={styles.documentInput}
+            />
+
+            <TextField
+              ref={emailRef}
+              label="E-mail *"
               placeholder="voce@dominio.com"
+              value={values.email}
+              onChangeText={(text) => updateField('email', text)}
               keyboardType="email-address"
               autoCapitalize="none"
+              autoCorrect={false}
               autoComplete="email"
-              {...bind('email')}
+              maxLength={MAX_EMAIL_LENGTH}
+              returnKeyType="next"
+              editable={!userFieldsLocked}
+              error={errors.email}
+              onSubmitEditing={() => phoneRef.current?.focus()}
             />
+
             <TextField
+              ref={phoneRef}
               label="Telefone (opcional)"
               placeholder="(83) 99999-9999"
+              value={values.phone}
+              onChangeText={(text) =>
+                updateField('phone', maskPhoneInput(text))
+              }
               keyboardType="phone-pad"
               autoComplete="tel"
               textContentType="telephoneNumber"
               maxLength={15}
-              {...bind('telefone')}
+              returnKeyType="next"
+              editable={!userFieldsLocked}
+              error={errors.phone}
+              onSubmitEditing={() => passwordRef.current?.focus()}
             />
+
             <TextField
-              label="CPF (opcional)"
-              placeholder="000.000.000-00"
-              keyboardType="number-pad"
-              style={styles.documentInput}
-              {...bind('CPF')}
-            />
-            <TextField
-              label="Nome da empresa"
-              placeholder="Nome da primeira empresa"
-              autoCapitalize="words"
-              {...bind('nomeEmpresa')}
-            />
-            <TextField
-              label="Nome fantasia da empresa (opcional)"
-              placeholder="Nome fantasia da empresa"
-              autoCapitalize="words"
-              {...bind('nomeFantasia')}
-            />
-            <TextField
-              label="Tipo de negócio (opcional)"
-              placeholder="Tipo de negócio da empresa"
-              autoCapitalize="words"
-              {...bind('negocio')}
-            />
-            <TextField
-              label="CNPJ (opcional)"
-              placeholder="00.000.000/0000-00"
-              keyboardType="number-pad"
-              style={styles.documentInput}
-              {...bind('CNPJ')}
-            />
-            <TextField
-              label="E-mail da empresa (opcional)"
-              placeholder="empresa@dominio.com"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              {...bind('emailEmpresa')}
-            />
-            <TextField
-              label="Senha"
+              ref={passwordRef}
+              label="Senha *"
               placeholder={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres`}
+              value={values.password}
+              onChangeText={(text) => updateField('password', text)}
               autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={MAX_PASSWORD_LENGTH}
+              returnKeyType="next"
+              editable={!userFieldsLocked}
+              error={errors.password}
+              onSubmitEditing={() => confirmPasswordRef.current?.focus()}
               secureToggle
-              {...bind('password')}
             />
+
             <TextField
-              label="Confirmar senha"
+              ref={confirmPasswordRef}
+              label="Confirmar senha *"
               placeholder="Repita sua senha"
+              value={values.confirmPassword}
+              onChangeText={(text) => updateField('confirmPassword', text)}
               autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={MAX_PASSWORD_LENGTH}
+              returnKeyType="next"
+              editable={!userFieldsLocked}
+              error={errors.confirmPassword}
+              onSubmitEditing={() => companyNameRef.current?.focus()}
               secureToggle
-              {...bind('confirm')}
+            />
+
+            <View style={styles.sectionDivider} />
+
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Sua primeira empresa</Text>
+              <Text style={styles.sectionSubtitle}>
+                Será vinculada como empresa principal
+              </Text>
+            </View>
+
+            <TextField
+              ref={companyNameRef}
+              label="Nome da empresa *"
+              placeholder="Nome da primeira empresa"
+              value={values.companyName}
+              onChangeText={(text) => updateField('companyName', text)}
+              autoCapitalize="words"
+              maxLength={MAX_NAME_LENGTH}
+              returnKeyType="next"
+              editable={!isSubmitting}
+              error={errors.companyName}
+              onSubmitEditing={() => fantasyNameRef.current?.focus()}
+            />
+
+            <TextField
+              ref={fantasyNameRef}
+              label="Nome fantasia (opcional)"
+              placeholder="Como sua empresa é conhecida"
+              value={values.fantasyName}
+              onChangeText={(text) => updateField('fantasyName', text)}
+              autoCapitalize="words"
+              maxLength={MAX_NAME_LENGTH}
+              returnKeyType="next"
+              editable={!isSubmitting}
+              error={errors.fantasyName}
+              onSubmitEditing={() => companyCnpjRef.current?.focus()}
+            />
+
+            <View style={styles.businessTypeField}>
+              <Text style={styles.fieldLabel}>Tipo de negócio (opcional)</Text>
+              <View style={styles.businessTypeRow}>
+                {BUSINESS_TYPE_OPTIONS.map((option) => {
+                  const selected = values.businessType === option.value;
+                  return (
+                    <TouchableOpacity
+                      key={option.value}
+                      style={[
+                        styles.businessChip,
+                        selected && styles.businessChipSelected,
+                      ]}
+                      disabled={isSubmitting}
+                      onPress={() => handleSelectBusinessType(option.value)}
+                      activeOpacity={0.8}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                    >
+                      <Text
+                        style={[
+                          styles.businessChipText,
+                          selected && styles.businessChipTextSelected,
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              {errors.businessType ? (
+                <Text style={styles.fieldError}>{errors.businessType}</Text>
+              ) : null}
+            </View>
+
+            <TextField
+              ref={companyCnpjRef}
+              label="CNPJ da empresa (opcional)"
+              placeholder="00.000.000/0000-00"
+              value={values.companyCnpj}
+              onChangeText={(text) =>
+                updateField('companyCnpj', maskCompanyCnpjInput(text))
+              }
+              keyboardType="number-pad"
+              maxLength={18}
+              returnKeyType="done"
+              editable={!isSubmitting}
+              error={errors.companyCnpj}
+              onSubmitEditing={() => {
+                void handleSubmit();
+              }}
+              style={styles.documentInput}
             />
 
             <PrimaryButton
-              title="Criar conta"
-              onPress={handleSubmit}
-              disabled={!canSubmit}
-              loading={loading}
+              title={
+                pendingSession ? 'Concluir cadastro' : 'Criar conta'
+              }
+              onPress={() => {
+                void handleSubmit();
+              }}
+              loading={isSubmitting}
             />
 
             <Text style={styles.footerText}>
               Já tem uma conta?{' '}
-              <Text style={styles.link} onPress={onGoToLogin} accessibilityRole="link">
+              <Text
+                style={styles.link}
+                onPress={handleGoToLogin}
+                accessibilityRole="link"
+              >
                 Entrar
               </Text>
             </Text>
@@ -201,7 +459,7 @@ const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
     width: '100%',
-    maxWidth: 390,
+    maxWidth: 420,
     alignSelf: 'center',
     paddingHorizontal: 24,
     paddingTop: 48,
@@ -226,9 +484,73 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.text,
     marginTop: 4,
-    marginBottom: 24,
+    marginBottom: 20,
+    lineHeight: 19,
   },
-  documentInput: { fontSize: 16 },
+  banner: {
+    marginBottom: 16,
+  },
+  sectionHeader: {
+    marginBottom: 14,
+  },
+  sectionTitle: {
+    fontFamily: FontFamily.title,
+    fontSize: 16,
+    color: colors.primary,
+  },
+  sectionSubtitle: {
+    fontFamily: FontFamily.body,
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: 14,
+  },
+  documentInput: { fontSize: 15 },
+  businessTypeField: {
+    marginBottom: 18,
+  },
+  fieldLabel: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 12,
+    color: colors.primary,
+    marginBottom: 8,
+  },
+  businessTypeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  businessChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  businessChipSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  businessChipText: {
+    fontFamily: FontFamily.bodyMedium,
+    fontSize: 13,
+    color: colors.text,
+  },
+  businessChipTextSelected: {
+    fontFamily: FontFamily.bodyBold,
+    color: colors.surface,
+  },
+  fieldError: {
+    fontFamily: FontFamily.bodyMedium,
+    fontSize: 12,
+    color: colors.danger,
+    marginTop: 6,
+  },
   footerText: {
     fontFamily: FontFamily.body,
     fontSize: 12,
