@@ -5,7 +5,10 @@ import { router, usePathname, type Href } from 'expo-router';
 import { BrandColors, FontFamily } from '@shared';
 import { logOut } from '@features/auth';
 import { useCompanies } from '@features/companies/context';
-import { getCompanyInitials } from '@features/companies/validation';
+import {
+  getCompanyBusinessTypeLabel,
+  getCompanyInitials,
+} from '@features/companies/validation';
 import {
   AccountsIcon,
   CashFlowIcon,
@@ -53,10 +56,9 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
   const itemIsCurrent = (href: MenuItem['href']) => pathname === href;
 
   const companyName = activeCompany?.name ?? 'Nenhuma empresa';
-  const companySubtitle =
-    activeCompany?.businessType ??
-    activeCompany?.tradeName ??
-    (activeCompany?.isPrimary ? 'Empresa principal' : 'Empresa ativa');
+  const companySubtitle = activeCompany
+    ? activeCompany.tradeName ?? getCompanyBusinessTypeLabel(activeCompany.businessType)
+    : 'Nenhuma empresa';
   const companyInitials = activeCompany ? getCompanyInitials(activeCompany.name) : 'ME';
 
   function openItem(item: MenuItem) {

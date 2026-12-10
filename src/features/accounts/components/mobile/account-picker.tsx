@@ -10,7 +10,7 @@ import { formatCurrency } from '@shared/utils';
 import { useCompanies } from '@features/companies/context';
 import { useAccounts } from '../../context';
 import type { AccountContext, BankAccount } from '../../types';
-import { formatBankDetails, getAccountContextLabel } from '../../validation';
+import { getAccountContextLabel } from '../../validation';
 
 const ALL_ACCOUNTS_SENTINEL = '__ALL_ACCOUNTS__';
 
@@ -18,10 +18,9 @@ export interface AccountPickerMobileProps {
   label: string;
   value: string | null;
   onChange: (accountId: string | null) => void;
-  /** Lista explícita; quando omitida, usa `useAccounts()` filtrada por `context`/`companyId`. */
+  /** Lista explícita; quando omitida, usa `useAccounts()` filtrada por `context`. */
   accounts?: BankAccount[];
   context?: AccountContext | 'ALL';
-  companyId?: string | null;
   /** Inclui opção "Todas as contas" (retorna `null`) para uso em filtros. */
   includeAllOption?: boolean;
   allOptionLabel?: string;
@@ -40,7 +39,6 @@ export function AccountPickerMobile({
   onChange,
   accounts: explicitAccounts,
   context = 'ALL',
-  companyId,
   includeAllOption = false,
   allOptionLabel = 'Todas as contas',
   placeholder = 'Selecionar conta',
@@ -58,8 +56,8 @@ export function AccountPickerMobile({
   const availableAccounts = useMemo(() => {
     if (explicitAccounts) return explicitAccounts;
     if (context === 'ALL') return allAccounts;
-    return getAccountsByContext(context, companyId ?? null);
-  }, [allAccounts, companyId, context, explicitAccounts, getAccountsByContext]);
+    return getAccountsByContext(context);
+  }, [allAccounts, context, explicitAccounts, getAccountsByContext]);
 
   const selectedAccount = useMemo(
     () => (value ? availableAccounts.find((a) => a.id === value) ?? null : null),
@@ -73,7 +71,6 @@ export function AccountPickerMobile({
         const bankMeta = [
           contextLabel,
           account.financialInstitution,
-          formatBankDetails(account),
         ]
           .filter(Boolean)
           .join(' · ');

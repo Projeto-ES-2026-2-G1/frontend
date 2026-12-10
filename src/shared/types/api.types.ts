@@ -19,8 +19,6 @@ export type {
   ApiIncomeDto,
   ApiIncomeRequest,
   ApiTransactionType,
-  ApiTransferDirection,
-  ApiTransferDto,
   ApiUserRegistrationResponseDto,
 } from '../api/contracts';
 

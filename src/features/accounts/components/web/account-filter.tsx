@@ -31,8 +31,6 @@ export interface AccountFilterProps {
   accounts?: BankAccount[];
   /** Filtra as opções exibidas pelo contexto ativo. */
   context?: AccountContext | AccountContextFilter;
-  /** Filtra contas empresariais por empresa específica quando informado. */
-  companyId?: string | null;
   allLabel?: string;
   fullWidth?: boolean;
   compact?: boolean;
@@ -42,8 +40,7 @@ export interface AccountFilterProps {
 
 function filterAccounts(
   list: BankAccount[],
-  context: AccountContext | AccountContextFilter | undefined,
-  companyId: string | null | undefined
+  context: AccountContext | AccountContextFilter | undefined
 ): BankAccount[] {
   if (!context || context === 'todos') return list;
 
@@ -51,13 +48,7 @@ function filterAccounts(
     return list.filter((account) => account.context === 'PERSONAL');
   }
 
-  const companyAccounts = list.filter((account) => account.context === 'COMPANY');
-  if (companyId) {
-    return companyAccounts.filter(
-      (account) => account.companyId === companyId || account.companyId === null
-    );
-  }
-  return companyAccounts;
+  return list.filter((account) => account.context === 'COMPANY');
 }
 
 /**
@@ -69,7 +60,6 @@ export function AccountFilter({
   onChange,
   accounts: accountsProp,
   context,
-  companyId,
   allLabel = 'Todas as contas',
   fullWidth = false,
   compact = false,
@@ -82,8 +72,8 @@ export function AccountFilter({
 
   const sourceAccounts = accountsProp ?? contextAccounts;
   const availableAccounts = useMemo(
-    () => filterAccounts(sourceAccounts, context, companyId),
-    [sourceAccounts, context, companyId]
+    () => filterAccounts(sourceAccounts, context),
+    [sourceAccounts, context]
   );
 
   const selectedAccount = useMemo(

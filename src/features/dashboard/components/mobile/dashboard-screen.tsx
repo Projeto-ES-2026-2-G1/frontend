@@ -27,7 +27,6 @@ import { formatCurrency, formatMonthYear } from '@shared/utils/formatters';
 import { getAuthUser, logOut, useIsLoggedIn } from '@features/auth';
 import { useCompanies } from '@features/companies/context';
 import { TransactionFormSheetMobile } from '@features/transactions/components/mobile/transaction-form-sheet';
-import { TransferFormSheetMobile } from '@features/transactions/components/mobile/transfer-form-sheet';
 import { useTransactions } from '@features/transactions/context';
 import type {
   FinancialTransaction,
@@ -492,7 +491,6 @@ export function DashboardScreenMobile({
   const [txSheetOpen, setTxSheetOpen] = useState(false);
   const [txDefaultType, setTxDefaultType] = useState<TransactionType>('EXPENSE');
   const [editingTx, setEditingTx] = useState<FinancialTransaction | null>(null);
-  const [transferSheetOpen, setTransferSheetOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [filter, setFilter] = useState<DashboardFilter>({ scope: 'personal' });
   const [period, setPeriod] = useState<CashFlowPeriod>(6);
@@ -556,20 +554,10 @@ export function DashboardScreenMobile({
   const defaultModalContext: TransactionContext =
     filter.scope === 'personal' ? 'PERSONAL' : 'COMPANY';
 
-  const defaultTransferDirection =
-    filter.scope === 'personal'
-      ? 'PERSONAL_TO_COMPANY'
-      : 'COMPANY_TO_PERSONAL';
-
   function handleQuickAction(action: QuickAction) {
     setAddOpen(false);
     if (onQuickAction) {
       onQuickAction(action);
-      return;
-    }
-
-    if (action === 'transferencia') {
-      setTransferSheetOpen(true);
       return;
     }
 
@@ -686,13 +674,6 @@ export function DashboardScreenMobile({
               : `Lançamento "${saved.description}" registrado com sucesso.`
           )
         }
-      />
-
-      <TransferFormSheetMobile
-        visible={transferSheetOpen}
-        defaultDirection={defaultTransferDirection}
-        onClose={() => setTransferSheetOpen(false)}
-        onSaved={() => setFeedback('Transferência registrada com sucesso.')}
       />
     </MobileAppShell>
   );

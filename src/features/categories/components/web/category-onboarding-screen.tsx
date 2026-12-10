@@ -11,7 +11,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandColors, FontFamily } from '@shared';
 import { useResponsive } from '@shared/hooks';
-import { isLoggedIn } from '@features/auth';
+import { useIsLoggedIn } from '@features/auth';
 import { buildStandardCategoryKey } from '../../constants';
 import { useCategories } from '../../context';
 import { getCategoryErrorMessage } from '../../service';
@@ -173,6 +173,7 @@ function ChecklistGroupCard({
  * visíveis nos seletores de lançamento (#50) e filtro (#56).
  */
 export function CategoryOnboardingScreen() {
+  const loggedIn = useIsLoggedIn();
   const { isMenuInline } = useResponsive();
   const params = useLocalSearchParams<{ origem?: string }>();
   const cameFromManagement = params.origem === 'categorias';
@@ -203,7 +204,7 @@ export function CategoryOnboardingScreen() {
 
   const selectedKeySet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
 
-  if (!isLoggedIn()) {
+  if (!loggedIn) {
     return <Redirect href="/login" />;
   }
 

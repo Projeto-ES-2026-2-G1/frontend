@@ -53,8 +53,7 @@ function pluralizeAccounts(count: number): string {
  */
 export function AccountsScreenMobile() {
   const authenticated = useIsLoggedIn();
-  const { companies, activeCompany, activeCompanyId, primaryCompany } =
-    useCompanies();
+  const { companies, activeCompany } = useCompanies();
   const {
     accounts,
     personalAccounts,
@@ -97,8 +96,6 @@ export function AccountsScreenMobile() {
       const searchable = [
         account.name,
         account.financialInstitution,
-        account.agency,
-        account.accountNumber,
         contextLabel,
       ]
         .filter(Boolean)
@@ -112,9 +109,6 @@ export function AccountsScreenMobile() {
   if (!authenticated) {
     return <Redirect href="/login" />;
   }
-
-  const defaultCompanyId =
-    activeCompanyId ?? primaryCompany?.id ?? companies[0]?.id ?? null;
 
   function handleOpenCreate() {
     setEditingAccount(null);
@@ -279,7 +273,7 @@ export function AccountsScreenMobile() {
             <SearchBar
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Buscar por nome, banco, agência ou empresa"
+              placeholder="Buscar por nome, instituição ou contexto"
             />
             <SegmentedControl
               options={CONTEXT_FILTER_OPTIONS}
@@ -346,8 +340,6 @@ export function AccountsScreenMobile() {
       <AccountFormSheetMobile
         visible={formVisible}
         account={editingAccount}
-        companies={companies}
-        defaultCompanyId={defaultCompanyId}
         defaultContext={contextFilter === 'pessoal' ? 'PERSONAL' : 'COMPANY'}
         onClose={handleCloseForm}
         onSubmit={handleSubmitForm}

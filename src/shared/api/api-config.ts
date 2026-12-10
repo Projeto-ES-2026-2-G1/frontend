@@ -5,7 +5,10 @@ export type AuthHeaderProvider = (
   url: string
 ) => Promise<Record<string, string> | null>;
 
+export type UnauthorizedHandler = () => void;
+
 let authHeaderProvider: AuthHeaderProvider | null = null;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
 
 /**
  * Registra o provedor de cabeçalhos de autenticação (Bearer/DPoP) usado pelo cliente HTTP.
@@ -21,6 +24,22 @@ export function registerAuthHeaderProvider(
  */
 export function getAuthHeaderProvider(): AuthHeaderProvider | null {
   return authHeaderProvider;
+}
+
+/**
+ * Registra o callback invocado quando uma rota protegida responde com HTTP 401.
+ */
+export function registerUnauthorizedHandler(
+  handler: UnauthorizedHandler | null
+): void {
+  unauthorizedHandler = handler;
+}
+
+/**
+ * Retorna o handler global para respostas HTTP 401 em rotas autenticadas.
+ */
+export function getUnauthorizedHandler(): UnauthorizedHandler | null {
+  return unauthorizedHandler;
 }
 
 /**

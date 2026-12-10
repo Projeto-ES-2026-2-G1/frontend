@@ -15,8 +15,6 @@ export {
   apiIncomeListSchema,
   apiNumericSchema,
   apiTransactionTypeSchema,
-  apiTransferDirectionSchema,
-  apiTransferDtoSchema,
   parseApiNumeric,
 } from './contracts';
 export * from './mock-fixtures';

@@ -4,7 +4,7 @@ export type TransactionType = ApiTransactionType;
 export type TransactionContext = ApiContext;
 export type TransactionCategoryType = ApiCategoryType;
 
-export type TransactionFilterType = 'ALL' | TransactionType | 'TRANSFER';
+export type TransactionFilterType = 'ALL' | TransactionType;
 
 export type PaymentMethodOption =
   | 'PIX'
@@ -75,7 +75,6 @@ export interface TransactionFilterCriteria {
   type?: 'ALL' | TransactionType;
   category?: string;
   bankAccountId?: string | null;
-  companyId?: string | null;
 }
 
 export interface TransactionSummary {

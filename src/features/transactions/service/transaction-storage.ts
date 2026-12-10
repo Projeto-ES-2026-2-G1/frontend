@@ -1,15 +1,14 @@
+import {
+  getAppStorageItem,
+  removeAppStorageItem,
+  setAppStorageItem,
+} from '@shared/storage';
 import { roundCurrency } from '@features/accounts/validation';
 import type { FinancialTransaction } from '../types';
 
 const TRANSACTIONS_STORAGE_KEY = 'simplimei:transactions:v1';
 
 let memoryTransactions: FinancialTransaction[] = [];
-
-function hasWebStorage(): boolean {
-  return (
-    typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
-  );
-}
 
 function normalizeLocalTransaction(raw: unknown): FinancialTransaction | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -53,12 +52,8 @@ function normalizeLocalTransaction(raw: unknown): FinancialTransaction | null {
  * Lê os lançamentos persistidos localmente (Web `localStorage` ou memória).
  */
 export function readLocalTransactions(): FinancialTransaction[] {
-  if (!hasWebStorage()) {
-    return memoryTransactions.map((item) => ({ ...item }));
-  }
-
   try {
-    const raw = window.localStorage.getItem(TRANSACTIONS_STORAGE_KEY);
+    const raw = getAppStorageItem(TRANSACTIONS_STORAGE_KEY);
     if (!raw) {
       return [];
     }
@@ -86,15 +81,7 @@ export function writeLocalTransactions(
 ): FinancialTransaction[] {
   const copy = transactions.map((item) => ({ ...item }));
   memoryTransactions = copy;
-
-  if (hasWebStorage()) {
-    try {
-      window.localStorage.setItem(TRANSACTIONS_STORAGE_KEY, JSON.stringify(copy));
-    } catch {
-      // Mantém em memória caso o storage esteja indisponível.
-    }
-  }
-
+  setAppStorageItem(TRANSACTIONS_STORAGE_KEY, JSON.stringify(copy));
   return copy;
 }
 
@@ -103,12 +90,5 @@ export function writeLocalTransactions(
  */
 export function clearLocalTransactionsCache(): void {
   memoryTransactions = [];
-
-  if (!hasWebStorage()) return;
-
-  try {
-    window.localStorage.removeItem(TRANSACTIONS_STORAGE_KEY);
-  } catch {
-    // Ignora erro de storage.
-  }
+  removeAppStorageItem(TRANSACTIONS_STORAGE_KEY);
 }

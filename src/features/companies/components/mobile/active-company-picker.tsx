@@ -13,7 +13,7 @@ import { PickerSheet, type PickerOption } from '@shared/components';
 import { colors, FontFamily, radius } from '@shared/constants';
 import { formatCnpj } from '@shared/utils';
 import { useCompanies } from '../../context';
-import { getCompanyInitials } from '../../validation';
+import { getCompanyBusinessTypeLabel, getCompanyInitials } from '../../validation';
 
 export interface ActiveCompanyPickerMobileProps {
   /** Exibe o botão "Gerenciar empresas" no rodapé do seletor. */
@@ -36,7 +36,7 @@ export function ActiveCompanyPickerMobile({
       companies.map((company) => {
         const meta = [
           company.tradeName,
-          company.businessType,
+          getCompanyBusinessTypeLabel(company.businessType),
           company.cnpj ? formatCnpj(company.cnpj) : null,
         ]
           .filter(Boolean)

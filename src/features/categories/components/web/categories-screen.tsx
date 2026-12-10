@@ -12,7 +12,7 @@ import { Redirect, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandColors, FontFamily } from '@shared';
 import { useResponsive } from '@shared/hooks';
-import { isLoggedIn } from '@features/auth';
+import { useIsLoggedIn } from '@features/auth';
 import { DashboardSidebar } from '@features/dashboard/components/web/dashboard-sidebar';
 import { PlusIcon } from '@features/dashboard/components/web/icons';
 import { useCategories } from '../../context';
@@ -49,6 +49,7 @@ type OriginFilter = 'ALL' | CategoryOrigin;
  * Rota protegida: sem sessão autenticada, redireciona para `/login`.
  */
 export function CategoriesScreen() {
+  const loggedIn = useIsLoggedIn();
   const { isMenuInline } = useResponsive();
   const {
     categories,
@@ -120,7 +121,7 @@ export function CategoriesScreen() {
     );
   }, [contextCategories, typeFilter, originFilter, searchQuery]);
 
-  if (!isLoggedIn()) {
+  if (!loggedIn) {
     return <Redirect href="/login" />;
   }
 

@@ -10,11 +10,12 @@ import {
   View,
 } from 'react-native';
 import { BrandColors, FontFamily } from '@shared';
-import type {
-  Company,
-  CompanyFormErrors,
-  CompanyFormValues,
-  CompanyPayload,
+import {
+  COMPANY_BUSINESS_TYPE_OPTIONS,
+  type Company,
+  type CompanyFormErrors,
+  type CompanyFormValues,
+  type CompanyPayload,
 } from '../../types';
 import { getCompanyErrorMessage } from '../../service';
 import {
@@ -65,7 +66,7 @@ function CompanyFormContent({
     value: CompanyFormValues[K]
   ) {
     setValues((prev) => ({ ...prev, [field]: value }));
-    if (field === 'name' || field === 'cnpj' || field === 'email') {
+    if (field === 'name' || field === 'tradeName' || field === 'cnpj') {
       setErrors((prev) => ({ ...prev, [field]: undefined }));
     }
     if (submitError) {
@@ -171,9 +172,11 @@ function CompanyFormContent({
                 style={[
                   styles.input,
                   focusedField === 'tradeName' && styles.inputFocused,
+                  Boolean(errors.tradeName) && styles.inputError,
                 ]}
                 placeholder="Opcional"
                 placeholderTextColor="rgba(91, 102, 96, 0.72)"
+                maxLength={120}
                 value={values.tradeName}
                 onChangeText={(text) => handleChange('tradeName', text)}
                 onFocus={() => setFocusedField('tradeName')}
@@ -181,28 +184,11 @@ function CompanyFormContent({
                 editable={!isSubmitting}
                 accessibilityLabel="Nome fantasia"
               />
+              {errors.tradeName ? (
+                <Text style={styles.fieldError}>{errors.tradeName}</Text>
+              ) : null}
             </View>
 
-            <View style={[styles.fieldGroup, styles.halfField]}>
-              <Text style={styles.label}>Tipo de negócio</Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  focusedField === 'businessType' && styles.inputFocused,
-                ]}
-                placeholder="Ex.: Serviços, Comércio"
-                placeholderTextColor="rgba(91, 102, 96, 0.72)"
-                value={values.businessType}
-                onChangeText={(text) => handleChange('businessType', text)}
-                onFocus={() => setFocusedField('businessType')}
-                onBlur={() => setFocusedField(null)}
-                editable={!isSubmitting}
-                accessibilityLabel="Tipo de negócio"
-              />
-            </View>
-          </View>
-
-          <View style={styles.rowFields}>
             <View style={[styles.fieldGroup, styles.halfField]}>
               <Text style={styles.label}>CNPJ</Text>
               <TextInput
@@ -228,32 +214,43 @@ function CompanyFormContent({
                 <Text style={styles.helperText}>Opcional · 14 dígitos se preenchido</Text>
               )}
             </View>
+          </View>
 
-            <View style={[styles.fieldGroup, styles.halfField]}>
-              <Text style={styles.label}>E-mail da empresa</Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  focusedField === 'email' && styles.inputFocused,
-                  Boolean(errors.email) && styles.inputError,
-                ]}
-                placeholder="contato@empresa.com.br"
-                placeholderTextColor="rgba(91, 102, 96, 0.72)"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                value={values.email}
-                onChangeText={(text) => handleChange('email', text)}
-                onFocus={() => setFocusedField('email')}
-                onBlur={() => setFocusedField(null)}
-                editable={!isSubmitting}
-                accessibilityLabel="E-mail da empresa"
-              />
-              {errors.email ? (
-                <Text style={styles.fieldError}>{errors.email}</Text>
-              ) : (
-                <Text style={styles.helperText}>Opcional</Text>
-              )}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>
+              Tipo de negócio <Text style={styles.requiredMark}>*</Text>
+            </Text>
+            <View style={styles.chipsRow} accessibilityRole="radiogroup">
+              {COMPANY_BUSINESS_TYPE_OPTIONS.map((option) => {
+                const isSelected = values.businessType === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      isSelected && styles.chipSelected,
+                      pressed && !isSubmitting && styles.chipPressed,
+                      isSubmitting && styles.chipDisabled,
+                    ]}
+                    accessibilityRole="radio"
+                    accessibilityState={{
+                      selected: isSelected,
+                      disabled: isSubmitting,
+                    }}
+                    disabled={isSubmitting}
+                    onPress={() => handleChange('businessType', option.value)}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        isSelected && styles.chipTextSelected,
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
 
@@ -485,6 +482,40 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bodyMedium,
     fontSize: 12,
     color: BrandColors.toPayText,
+  },
+  chipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: BrandColors.border,
+    backgroundColor: BrandColors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipSelected: {
+    borderColor: BrandColors.darkGreen,
+    backgroundColor: BrandColors.darkGreen,
+  },
+  chipPressed: {
+    opacity: 0.85,
+  },
+  chipDisabled: {
+    opacity: 0.65,
+  },
+  chipText: {
+    fontFamily: FontFamily.bodyMedium,
+    fontSize: 13,
+    color: BrandColors.text,
+  },
+  chipTextSelected: {
+    fontFamily: FontFamily.bodyBold,
+    color: BrandColors.white,
   },
 
   checkboxCard: {

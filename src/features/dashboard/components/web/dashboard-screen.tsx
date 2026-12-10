@@ -7,11 +7,10 @@ import { BrandColors } from '@shared';
 import { useResponsive } from '@shared/hooks';
 import { useAccounts } from '@features/accounts/context';
 import { roundCurrency } from '@features/accounts/validation';
-import { isLoggedIn } from '@features/auth';
+import { useIsLoggedIn } from '@features/auth';
 import { useCompanies } from '@features/companies/context';
 import {
   TransactionFormModal,
-  TransferFormModal,
   useTransactions,
   type FinancialTransaction,
   type TransactionContext,
@@ -27,7 +26,6 @@ import { DashboardSidebar } from './dashboard-sidebar';
 import { FinancialIndicators } from './financial-indicators';
 import { QuickShortcuts } from './quick-shortcuts';
 import { TransactionsTable } from './transactions-table';
-import { UpcomingDues } from './upcoming-dues';
 
 /** Notas do indicador "Saldo atual" por contexto (dashboard.js do site). */
 const CONTEXT_NOTES: Record<FinancialContext, string> = {
@@ -58,6 +56,7 @@ function DashboardLine({ split, first, second }: DashboardLineProps) {
  * Rota protegida (guarda.js): sem sessão, volta para o login.
  */
 export function DashboardScreen() {
+  const authenticated = useIsLoggedIn();
   const { columns, isCardsStacked, isMenuInline } = useResponsive();
   const { activeCompany } = useCompanies();
   const { accounts, getAccountsByContext } = useAccounts();
@@ -68,18 +67,13 @@ export function DashboardScreen() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [modalVisible, setModalVisible] = useState(false);
-  const [transferModalVisible, setTransferModalVisible] = useState(false);
   const [modalDefaultType, setModalDefaultType] = useState<TransactionType>('EXPENSE');
   const [editingTransaction, setEditingTransaction] =
     useState<FinancialTransaction | null>(null);
 
   const visibleAccounts = useMemo(
-    () =>
-      getAccountsByContext(
-        context,
-        context === 'empresa' ? activeCompany?.id ?? null : null
-      ),
-    [activeCompany?.id, context, getAccountsByContext]
+    () => getAccountsByContext(context),
+    [context, getAccountsByContext]
   );
 
   const effectiveAccountId = useMemo(() => {
@@ -150,7 +144,7 @@ export function DashboardScreen() {
   const recentTransactions =
     metricsQuery.data?.recentTransactions ?? fallbackRecentTransactions;
 
-  if (!isLoggedIn()) {
+  if (!authenticated) {
     return <Redirect href="/login" />;
   }
 
@@ -227,21 +221,15 @@ export function DashboardScreen() {
             retiradas={metricsQuery.data?.withdrawals.total ?? 0}
             retiradasCount={metricsQuery.data?.withdrawals.count ?? 0}
             onPressSaldo={() => router.push('/contas')}
-            onPressRetiradas={() => setTransferModalVisible(true)}
             columns={columns}
           />
 
-          <DashboardLine
-            split={!isCardsStacked}
-            first={<CashFlowChart data={metricsQuery.data?.cashFlow} />}
-            second={<UpcomingDues />}
-          />
+          <CashFlowChart data={metricsQuery.data?.cashFlow} />
 
           <QuickShortcuts
             columns={columns}
             onPressNewIncome={() => openNewTransaction('INCOME')}
             onPressNewExpense={() => openNewTransaction('EXPENSE')}
-            onPressNewTransfer={() => setTransferModalVisible(true)}
             onPressCashFlow={() => router.push('/fluxo-de-caixa')}
           />
 
@@ -253,7 +241,6 @@ export function DashboardScreen() {
                 selectedAccountId={effectiveAccountId}
                 onChangeAccountId={setSelectedAccountId}
                 context={context}
-                companyId={context === 'empresa' ? activeCompany?.id ?? null : null}
                 transactions={recentTransactions}
                 searchQuery={searchQuery}
                 onPressViewAll={() => router.push('/fluxo-de-caixa')}
@@ -276,13 +263,6 @@ export function DashboardScreen() {
           setModalVisible(false);
           setEditingTransaction(null);
         }}
-      />
-
-      <TransferFormModal
-        visible={transferModalVisible}
-        defaultDirection="COMPANY_TO_PERSONAL"
-        accounts={accounts}
-        onClose={() => setTransferModalVisible(false)}
       />
     </SafeAreaView>
   );

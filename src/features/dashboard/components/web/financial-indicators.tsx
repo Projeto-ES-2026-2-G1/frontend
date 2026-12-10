@@ -20,8 +20,6 @@ export interface FinancialIndicatorsProps {
   retiradasCount?: number;
   /** Atalho opcional para abrir `/contas` ao clicar no card "Saldo atual". */
   onPressSaldo?: () => void;
-  /** Atalho opcional para registrar retirada no card "Retiradas para uso pessoal". */
-  onPressRetiradas?: () => void;
   /** Colunas por linha (3 ≥ 1100px, 2 > 800px, 1 ≤ 800px, como no site). */
   columns: 1 | 2 | 3;
 }
@@ -38,7 +36,6 @@ export function FinancialIndicators({
   retiradas = 0,
   retiradasCount = 0,
   onPressSaldo,
-  onPressRetiradas,
   columns,
 }: FinancialIndicatorsProps) {
   const resultadoNote =
@@ -69,13 +66,11 @@ export function FinancialIndicators({
       value: formatCurrency(resultado),
       note: resultadoNote,
     },
-    { label: 'A receber', value: formatCurrency(0), note: 'Próximos dias', variant: 'light' },
     {
       label: 'Retiradas para uso pessoal',
       value: formatCurrency(retiradas),
       note: retiradasNote,
-      onPress: onPressRetiradas,
-      actionLabel: onPressRetiradas ? 'Transferir' : undefined,
+      variant: 'light',
     },
   ];
 

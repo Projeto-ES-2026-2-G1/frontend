@@ -21,6 +21,7 @@ import { logOut, useIsLoggedIn } from '@features/auth';
 import { useCompanies } from '../../context';
 import { getCompanyErrorMessage } from '../../service';
 import type { Company, CompanyPayload } from '../../types';
+import { getCompanyBusinessTypeLabel } from '../../validation';
 import { ActiveCompanyPickerMobile } from './active-company-picker';
 import { CompanyCardMobile } from './company-card';
 import { CompanyFormSheetMobile } from './company-form-sheet';
@@ -66,8 +67,7 @@ export function CompaniesScreenMobile() {
       const textFields = [
         company.name,
         company.tradeName,
-        company.businessType,
-        company.email,
+        getCompanyBusinessTypeLabel(company.businessType),
         company.cnpj ? formatCnpj(company.cnpj) : null,
       ]
         .filter(Boolean)

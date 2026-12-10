@@ -1,5 +1,6 @@
 import axios, {
   AxiosHeaders,
+  isAxiosError,
   type AxiosInstance,
   type AxiosRequestConfig,
 } from 'axios';
@@ -8,6 +9,7 @@ import {
   buildApiUrl,
   getApiBaseUrl,
   getAuthHeaderProvider,
+  getUnauthorizedHandler,
 } from './api-config';
 import { validateResponse } from './validate-response';
 
@@ -86,6 +88,34 @@ apiClient.interceptors.request.use(async (config) => {
   config.headers = headers;
   return config;
 });
+
+function isPublicAuthPath(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    const pathname = isAbsoluteUrl(url) ? new URL(url).pathname : url.split('?')[0];
+    return (
+      pathname.endsWith('/api/auth/login') ||
+      pathname.endsWith('/api/auth/register') ||
+      pathname.endsWith('/api/auth/forgot-password') ||
+      pathname.endsWith('/api/auth/reset-password')
+    );
+  } catch {
+    return false;
+  }
+}
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error: unknown) => {
+    if (isAxiosError(error) && error.response?.status === 401) {
+      const apiConfig = error.config as ApiRequestConfig | undefined;
+      if (!apiConfig?.skipAuth && !isPublicAuthPath(apiConfig?.url)) {
+        getUnauthorizedHandler()?.();
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 /**
  * Performs an Axios request and validates the resulting data against an ArkType schema.

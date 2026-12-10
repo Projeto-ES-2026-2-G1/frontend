@@ -1,5 +1,6 @@
 import { isAxiosError } from 'axios';
-import { apiClient, queryClient } from '@shared/api';
+import { apiClient, queryClient, registerUnauthorizedHandler } from '@shared/api';
+import { getAppStorageItem, setAppStorageItem } from '@shared/storage';
 import {
   clearLocalAccountsCache,
   ensureDefaultAccounts as ensureDefaultBankAccounts,
@@ -9,13 +10,11 @@ import {
   syncInitialCompanyLocally,
 } from '@features/companies/service';
 import { clearLocalTransactionsCache } from '@features/transactions/service/transaction-storage';
-import { clearLocalTransfersCache } from '@features/transactions/service/transfer-storage';
 import type {
   AccessTokenIssueResponse,
   AuthAdapter,
   AuthSession,
   AuthUser,
-  BusinessType,
   DefaultBankAccount,
   DefaultBankAccountCreatePayload,
   InitialCompanyCreatePayload,
@@ -26,13 +25,13 @@ import type {
   UserRegistrationRequestPayload,
   UserRegistrationResponse,
 } from '../types';
-import { BUSINESS_TYPE_OPTIONS } from '../types';
 import { normalizeLoginIdentifier, onlyDigits } from '../validation';
 import {
   buildAuthApiUrl,
   buildAuthHeaders,
   getAuthApiBaseUrl,
   getAuthToken,
+  isLoggedIn,
   removeAuthSessionStorage,
   saveAuthSession,
 } from './auth-session';
@@ -63,19 +62,6 @@ let memoryMockUsers: StoredMockUser[] = [{ ...DEMO_MOCK_USER }];
 let memoryMockBankAccounts: Record<string, DefaultBankAccount[]> = {};
 const inFlightDefaultAccounts = new Map<string, Promise<DefaultBankAccount[]>>();
 
-function hasWebStorage(): boolean {
-  return (
-    typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
-  );
-}
-
-function getBusinessTypeLabel(businessType: BusinessType): string {
-  return (
-    BUSINESS_TYPE_OPTIONS.find((option) => option.value === businessType)
-      ?.label ?? 'Outros'
-  );
-}
-
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
@@ -96,10 +82,15 @@ export function clearAuthSession(): void {
   clearLocalCompaniesCache();
   clearLocalAccountsCache();
   clearLocalTransactionsCache();
-  clearLocalTransfersCache();
   removeAuthSessionStorage();
   queryClient.clear();
 }
+
+registerUnauthorizedHandler(() => {
+  if (isLoggedIn()) {
+    clearAuthSession();
+  }
+});
 
 /**
  * Marca uma sessão como ativa. Mantém compatibilidade com fluxos legados/mobile
@@ -323,17 +314,10 @@ function createHttpAuthAdapter(baseUrl: string): AuthAdapter {
 }
 
 function readMockUsers(): StoredMockUser[] {
-  if (!hasWebStorage()) {
-    return memoryMockUsers.map((user) => ({ ...user }));
-  }
-
   try {
-    const raw = window.localStorage.getItem(MOCK_USERS_STORAGE_KEY);
+    const raw = getAppStorageItem(MOCK_USERS_STORAGE_KEY);
     if (!raw) {
-      window.localStorage.setItem(
-        MOCK_USERS_STORAGE_KEY,
-        JSON.stringify(memoryMockUsers)
-      );
+      setAppStorageItem(MOCK_USERS_STORAGE_KEY, JSON.stringify(memoryMockUsers));
       return memoryMockUsers.map((user) => ({ ...user }));
     }
 
@@ -350,22 +334,12 @@ function readMockUsers(): StoredMockUser[] {
 
 function writeMockUsers(users: StoredMockUser[]): void {
   memoryMockUsers = users.map((user) => ({ ...user }));
-  if (!hasWebStorage()) return;
-
-  try {
-    window.localStorage.setItem(MOCK_USERS_STORAGE_KEY, JSON.stringify(users));
-  } catch {
-    // Ignora erro de storage.
-  }
+  setAppStorageItem(MOCK_USERS_STORAGE_KEY, JSON.stringify(users));
 }
 
 function readMockBankAccounts(): Record<string, DefaultBankAccount[]> {
-  if (!hasWebStorage()) {
-    return { ...memoryMockBankAccounts };
-  }
-
   try {
-    const raw = window.localStorage.getItem(MOCK_BANK_ACCOUNTS_STORAGE_KEY);
+    const raw = getAppStorageItem(MOCK_BANK_ACCOUNTS_STORAGE_KEY);
     if (!raw) return { ...memoryMockBankAccounts };
     const parsed = JSON.parse(raw) as Record<string, DefaultBankAccount[]>;
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -378,16 +352,7 @@ function writeMockBankAccounts(
   map: Record<string, DefaultBankAccount[]>
 ): void {
   memoryMockBankAccounts = { ...map };
-  if (!hasWebStorage()) return;
-
-  try {
-    window.localStorage.setItem(
-      MOCK_BANK_ACCOUNTS_STORAGE_KEY,
-      JSON.stringify(map)
-    );
-  } catch {
-    // Ignora erro de storage.
-  }
+  setAppStorageItem(MOCK_BANK_ACCOUNTS_STORAGE_KEY, JSON.stringify(map));
 }
 
 function toPublicUser(user: StoredMockUser): AuthUser {
@@ -752,17 +717,19 @@ export async function createInitialCompanyForUser(
     });
 
     const now = new Date().toISOString();
-    syncInitialCompanyLocally({
-      id: company.id,
-      name: company.name,
-      tradeName: company.fantasyName,
-      businessType: getBusinessTypeLabel(company.businessType),
-      cnpj: company.cnpj,
-      email: null,
-      isPrimary: true,
-      createdAt: now,
-      updatedAt: now,
-    });
+    syncInitialCompanyLocally(
+      {
+        id: company.id,
+        name: company.name,
+        tradeName: company.fantasyName,
+        businessType: company.businessType,
+        cnpj: company.cnpj,
+        isPrimary: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      userId
+    );
 
     return company;
   } catch (error) {

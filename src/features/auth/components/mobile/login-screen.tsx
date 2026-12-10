@@ -43,7 +43,6 @@ export interface LoginScreenMobileProps {
 
 export function LoginScreenMobile({
   onLogin,
-  onForgotPassword,
   onSignUp,
 }: LoginScreenMobileProps) {
   const authenticated = useIsLoggedIn();
@@ -198,15 +197,12 @@ export function LoginScreenMobile({
             />
 
             <TouchableOpacity
-              style={styles.forgot}
-              disabled={isSubmitting}
-              onPress={() =>
-                onForgotPassword
-                  ? onForgotPassword()
-                  : router.push('/recuperar-senha')
-              }
+              style={[styles.forgot, styles.forgotDisabled]}
+              disabled
+              onPress={() => {}}
               accessibilityRole="button"
               accessibilityLabel="Esqueci minha senha"
+              accessibilityState={{ disabled: true }}
             >
               <Text style={styles.forgotText}>Esqueci minha senha</Text>
             </TouchableOpacity>
@@ -294,6 +290,9 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     marginTop: -6,
     marginBottom: 20,
+  },
+  forgotDisabled: {
+    opacity: 0.5,
   },
   forgotText: {
     fontFamily: FontFamily.bodyBold,

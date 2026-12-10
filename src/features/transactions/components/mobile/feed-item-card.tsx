@@ -3,96 +3,26 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { colors, FontFamily, radius, shadow } from '@shared/constants';
 import { formatCurrency } from '@shared/utils';
-import type { AccountTransfer, FinancialTransaction } from '../../types';
+import type { FinancialTransaction } from '../../types';
 import {
   formatDatePtBr,
   getTransactionContextLabel,
   getTransactionTypeLabel,
-  getTransferKindLabel,
 } from '../../validation';
 
-export type CashFlowFeedEntry =
-  | { kind: 'TRANSACTION'; item: FinancialTransaction; sortTimestamp: string }
-  | { kind: 'TRANSFER'; item: AccountTransfer; sortTimestamp: string };
-
 export interface FeedItemCardMobileProps {
-  entry: CashFlowFeedEntry;
+  transaction: FinancialTransaction;
   accountNameMap: Map<string, string>;
   onEditTransaction: (tx: FinancialTransaction) => void;
   onDeleteTransaction: (tx: FinancialTransaction) => void;
-  onDeleteTransfer: (transfer: AccountTransfer) => void;
 }
 
 export function FeedItemCardMobile({
-  entry,
+  transaction: tx,
   accountNameMap,
   onEditTransaction,
   onDeleteTransaction,
-  onDeleteTransfer,
 }: FeedItemCardMobileProps) {
-  if (entry.kind === 'TRANSFER') {
-    const transfer = entry.item;
-    const sourceName =
-      accountNameMap.get(transfer.sourceAccountId) ?? 'Conta origem';
-    const destName =
-      accountNameMap.get(transfer.destinationAccountId) ?? 'Conta destino';
-    const isWithdrawal = transfer.direction === 'COMPANY_TO_PERSONAL';
-
-    return (
-      <View style={[styles.card, styles.transferCard]}>
-        <View style={styles.topRow}>
-          <View style={styles.transferIcon}>
-            <Feather name="repeat" size={18} color={colors.primary} />
-          </View>
-
-          <View style={styles.mainBlock}>
-            <View style={styles.titleRow}>
-              <Text style={styles.title} numberOfLines={2}>
-                {transfer.description || getTransferKindLabel(transfer.direction)}
-              </Text>
-              <Text style={styles.transferAmount}>
-                {formatCurrency(transfer.amount)}
-              </Text>
-            </View>
-
-            <Text style={styles.metaLine} numberOfLines={1}>
-              {sourceName} → {destName}
-            </Text>
-
-            <View style={styles.badges}>
-              <View style={styles.transferBadge}>
-                <Text style={styles.transferBadgeText}>
-                  {isWithdrawal ? 'Retirada' : 'Transferência'}
-                </Text>
-              </View>
-              <View style={styles.neutralBadge}>
-                <Text style={styles.neutralBadgeText}>
-                  {isWithdrawal ? 'PJ → PF' : 'PF → PJ'}
-                </Text>
-              </View>
-              <Text style={styles.dateText}>{formatDatePtBr(transfer.date)}</Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.actionsRow}>
-          <Text style={styles.categoryHint}>Entre contas</Text>
-          <TouchableOpacity
-            style={styles.iconBtnDanger}
-            onPress={() => onDeleteTransfer(transfer)}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel="Excluir transferência"
-          >
-            <Feather name="trash-2" size={14} color={colors.danger} />
-            <Text style={styles.iconBtnDangerText}>Excluir</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  }
-
-  const tx = entry.item;
   const isIncome = tx.type === 'INCOME';
   const accountName = accountNameMap.get(tx.bankAccountId) ?? 'Conta padrão';
   const metaParts = [accountName, tx.paymentMethod].filter(Boolean).join(' · ');
@@ -206,9 +136,6 @@ const styles = StyleSheet.create({
     gap: 12,
     ...shadow,
   },
-  transferCard: {
-    borderColor: colors.primarySoft,
-  },
   topRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -226,14 +153,6 @@ const styles = StyleSheet.create({
   },
   txIconExpense: {
     backgroundColor: colors.dangerTint,
-  },
-  transferIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.primaryTint,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   mainBlock: {
     flex: 1,
@@ -254,11 +173,6 @@ const styles = StyleSheet.create({
   txAmount: {
     fontFamily: FontFamily.title,
     fontSize: 15,
-  },
-  transferAmount: {
-    fontFamily: FontFamily.title,
-    fontSize: 15,
-    color: colors.primary,
   },
   metaLine: {
     fontFamily: FontFamily.body,
@@ -292,17 +206,6 @@ const styles = StyleSheet.create({
   },
   typeBadgeTextExpense: {
     color: colors.danger,
-  },
-  transferBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: colors.primaryTint,
-  },
-  transferBadgeText: {
-    fontFamily: FontFamily.bodyBold,
-    fontSize: 10,
-    color: colors.primary,
   },
   neutralBadge: {
     paddingHorizontal: 8,
@@ -341,12 +244,6 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-  },
-  categoryHint: {
-    fontFamily: FontFamily.body,
-    fontSize: 11,
-    color: colors.textMuted,
-    marginRight: 'auto',
   },
   iconBtn: {
     flexDirection: 'row',

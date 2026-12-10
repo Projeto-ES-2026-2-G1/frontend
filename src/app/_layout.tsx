@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -15,6 +16,8 @@ import {
   Outfit_600SemiBold,
 } from '@expo-google-fonts/outfit';
 import { queryClient } from '@shared/api';
+import { hydrateAppStorage } from '@shared/storage';
+import { hydrateAuthSession } from '@features/auth/service/auth-session';
 import { AccountProvider } from '@features/accounts';
 import { CategoryProvider } from '@features/categories';
 import { CompanyProvider } from '@features/companies';
@@ -27,6 +30,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 });
 
 export default function RootLayout() {
+  const [storageReady, setStorageReady] = useState(Platform.OS === 'web');
   const [fontsLoaded, fontsError] = useFonts({
     DMSans_400Regular,
     DMSans_500Medium,
@@ -36,12 +40,33 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (fontsLoaded || fontsError) {
+    if (Platform.OS === 'web') {
+      return;
+    }
+
+    let cancelled = false;
+    Promise.all([hydrateAppStorage(), hydrateAuthSession()])
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setStorageReady(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const appReady = (fontsLoaded || fontsError) && storageReady;
+
+  useEffect(() => {
+    if (appReady) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded, fontsError]);
+  }, [appReady]);
 
-  if (!fontsLoaded && !fontsError) {
+  if (!appReady) {
     return null;
   }
 

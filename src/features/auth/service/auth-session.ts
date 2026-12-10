@@ -1,19 +1,30 @@
+import { Platform } from 'react-native';
 import {
   buildApiUrl,
   getApiBaseUrl,
   registerAuthHeaderProvider,
 } from '@shared/api/api-config';
+import {
+  getSecureStorageItem,
+  getSecureStorageItemSync,
+  removeSecureStorageItem,
+  setSecureStorageItem,
+} from '@shared/storage';
 import type { AuthSession, AuthUser } from '../types';
 import { clearDpopKeyPair, createDpopProof } from './dpop';
 
 const AUTH_SESSION_STORAGE_KEY = 'simplimei:auth:session:v1';
 
 let memorySession: AuthSession | null = null;
+let sessionHydrated = Platform.OS === 'web';
+let sessionHydrationPromise: Promise<AuthSession | null> | null = null;
 const sessionListeners = new Set<() => void>();
 
 function hasWebStorage(): boolean {
   return (
-    typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    typeof window.localStorage !== 'undefined'
   );
 }
 
@@ -51,6 +62,38 @@ function parseStoredSession(raw: string | null): AuthSession | null {
   }
 }
 
+/**
+ * Hidrata a sessão autenticada persistida no `expo-secure-store` (Android/iOS)
+ * ou `localStorage` (Web) na inicialização do app.
+ */
+export async function hydrateAuthSession(): Promise<AuthSession | null> {
+  if (hasWebStorage()) {
+    sessionHydrated = true;
+    return getAuthSession();
+  }
+
+  if (sessionHydrated) {
+    return memorySession;
+  }
+
+  if (sessionHydrationPromise) {
+    return sessionHydrationPromise;
+  }
+
+  sessionHydrationPromise = (async () => {
+    const raw = await getSecureStorageItem(AUTH_SESSION_STORAGE_KEY);
+    const stored = parseStoredSession(raw);
+    sessionHydrated = true;
+    if (!memorySession && stored) {
+      memorySession = stored;
+      notifySessionListeners();
+    }
+    return memorySession;
+  })();
+
+  return sessionHydrationPromise;
+}
+
 export function getAuthApiBaseUrl(): string | null {
   return getApiBaseUrl();
 }
@@ -64,7 +107,7 @@ export function buildAuthApiUrl(baseUrl: string, apiPath: string): string {
 }
 
 /**
- * Lê a sessão autenticada persistida em `localStorage` (Web) ou em memória.
+ * Lê a sessão autenticada persistida (`localStorage` na Web, `expo-secure-store` no Mobile).
  */
 export function getAuthSession(): AuthSession | null {
   if (hasWebStorage()) {
@@ -78,26 +121,28 @@ export function getAuthSession(): AuthSession | null {
       return memorySession;
     }
   }
+
+  if (!sessionHydrated && !memorySession) {
+    const syncStored = parseStoredSession(
+      getSecureStorageItemSync(AUTH_SESSION_STORAGE_KEY)
+    );
+    if (syncStored) {
+      memorySession = syncStored;
+    }
+    sessionHydrated = true;
+  }
+
   return memorySession;
 }
 
 /**
- * Persiste token, `userId` e dados básicos do usuário em storage local e memória.
+ * Persiste token, `userId` e dados básicos do usuário no storage seguro da plataforma.
  */
 export function saveAuthSession(session: AuthSession): void {
   memorySession = session;
+  sessionHydrated = true;
 
-  if (hasWebStorage()) {
-    try {
-      window.localStorage.setItem(
-        AUTH_SESSION_STORAGE_KEY,
-        JSON.stringify(session)
-      );
-    } catch {
-      // Mantém sessão em memória caso o storage esteja bloqueado.
-    }
-  }
-
+  void setSecureStorageItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(session));
   notifySessionListeners();
 }
 
@@ -106,16 +151,10 @@ export function saveAuthSession(session: AuthSession): void {
  */
 export function removeAuthSessionStorage(): void {
   memorySession = null;
+  sessionHydrated = true;
   clearDpopKeyPair();
 
-  if (hasWebStorage()) {
-    try {
-      window.localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
-    } catch {
-      // Ignora erro de storage.
-    }
-  }
-
+  void removeSecureStorageItem(AUTH_SESSION_STORAGE_KEY);
   notifySessionListeners();
 }
 

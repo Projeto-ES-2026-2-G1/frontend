@@ -44,12 +44,12 @@ export interface CompanyProviderProps {
 }
 
 /**
- * Estado global de empresas e empresa ativa compartilhado entre Web e Mobile
- * (base para F4.2, F4.3, F4.4, F4.6, F5.1, F5.3 e F5.5).
+ * Estado global de empresas e empresa ativa compartilhado entre Web e Mobile.
  */
 export function CompanyProvider({ children }: CompanyProviderProps) {
   const queryClient = useQueryClient();
   const authUserId = useAuthUserId();
+  const resolvedUserId = authUserId ?? undefined;
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(() =>
     readStoredActiveCompanyId()
   );
@@ -61,7 +61,7 @@ export function CompanyProvider({ children }: CompanyProviderProps) {
 
   const companiesQuery = useQuery({
     queryKey: companiesQueryKey,
-    queryFn: listCompanies,
+    queryFn: () => listCompanies(resolvedUserId),
     enabled: Boolean(authUserId),
   });
 
@@ -95,9 +95,10 @@ export function CompanyProvider({ children }: CompanyProviderProps) {
   }, []);
 
   const createMutation = useMutation({
-    mutationFn: (payload: CompanyPayload) => createCompanyRequest(payload),
+    mutationFn: (payload: CompanyPayload) =>
+      createCompanyRequest(payload, resolvedUserId),
     onSuccess: async (created) => {
-      const refreshed = await listCompanies();
+      const refreshed = await listCompanies(resolvedUserId);
       queryClient.setQueryData(companiesQueryKey, refreshed);
       if (refreshed.length === 1 || created.isPrimary) {
         setActiveCompanyId(created.id);
@@ -108,16 +109,19 @@ export function CompanyProvider({ children }: CompanyProviderProps) {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: CompanyPayload }) =>
-      updateCompanyRequest(id, payload),
+      updateCompanyRequest(id, payload, resolvedUserId),
     onSuccess: async () => {
-      const refreshed = await listCompanies();
+      const refreshed = await listCompanies(resolvedUserId);
       queryClient.setQueryData(companiesQueryKey, refreshed);
       await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
   const setPrimaryMutation = useMutation({
-    mutationFn: (id: string) => setPrimaryCompanyRequest(id),
+    mutationFn: (id: string) => {
+      const existing = companies.find((company) => company.id === id);
+      return setPrimaryCompanyRequest(id, existing, resolvedUserId);
+    },
     onSuccess: async (updatedCompanies) => {
       queryClient.setQueryData(companiesQueryKey, updatedCompanies);
       await queryClient.invalidateQueries({ queryKey: ['dashboard'] });

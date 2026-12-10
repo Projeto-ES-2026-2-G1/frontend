@@ -2,7 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BrandColors, FontFamily, formatCnpj } from '@shared';
 import type { Company } from '../../types';
-import { getCompanyInitials } from '../../validation';
+import { getCompanyBusinessTypeLabel, getCompanyInitials } from '../../validation';
 import { CheckIcon, EditIcon, StarIcon } from './icons';
 
 export interface CompanyCardProps {
@@ -36,13 +36,13 @@ export function CompanyCard({
     details.push({ label: 'Nome fantasia', value: company.tradeName });
   }
   if (company.businessType) {
-    details.push({ label: 'Tipo de negócio', value: company.businessType });
+    details.push({
+      label: 'Tipo de negócio',
+      value: getCompanyBusinessTypeLabel(company.businessType),
+    });
   }
   if (company.cnpj) {
     details.push({ label: 'CNPJ', value: formatCnpj(company.cnpj) });
-  }
-  if (company.email) {
-    details.push({ label: 'E-mail', value: company.email });
   }
 
   return (

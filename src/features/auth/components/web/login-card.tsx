@@ -28,7 +28,7 @@ export interface LoginCardProps {
 
 export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
   function LoginCard(
-    { onSwitchToSignup, onForgotPassword, successNotice, onDismissNotice },
+    { onSwitchToSignup, successNotice, onDismissNotice },
     ref
   ) {
     const identifierRef = useRef<TextInput>(null);
@@ -152,8 +152,8 @@ export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
         />
         <ActionLink
           center
-          disabled={isSubmitting}
-          onPress={onForgotPassword}
+          disabled
+          onPress={() => {}}
         >
           Esqueci minha senha
         </ActionLink>

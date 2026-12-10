@@ -9,9 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
-import { BrandColors, FontFamily, formatCnpj } from '@shared';
-import type { Company } from '@features/companies/types';
+import { BrandColors, FontFamily } from '@shared';
 import type {
   AccountContext,
   BankAccount,
@@ -27,22 +25,18 @@ import {
   toAccountPayload,
   validateAccountForm,
 } from '../../validation';
-import { BuildingIcon, CheckIcon, CloseIcon, UserIcon } from './icons';
+import { BuildingIcon, CloseIcon, UserIcon } from './icons';
 
 export interface AccountFormModalProps {
   visible: boolean;
   /** Conta em edição, ou `null` para criação. */
   account: BankAccount | null;
-  companies: Company[];
-  defaultCompanyId: string | null;
   onClose: () => void;
   onSubmit: (payload: BankAccountPayload) => Promise<void>;
 }
 
 interface AccountFormContentProps {
   account: BankAccount | null;
-  companies: Company[];
-  defaultCompanyId: string | null;
   onClose: () => void;
   onSubmit: (payload: BankAccountPayload) => Promise<void>;
   onBusyChange: (busy: boolean) => void;
@@ -50,17 +44,14 @@ interface AccountFormContentProps {
 
 function AccountFormContent({
   account,
-  companies,
-  defaultCompanyId,
   onClose,
   onSubmit,
   onBusyChange,
 }: AccountFormContentProps) {
   const isEditing = account !== null;
-  const fallbackCompanyId = defaultCompanyId ?? companies[0]?.id ?? null;
 
   const [values, setValues] = useState<BankAccountFormValues>(() =>
-    toAccountFormValues(account, fallbackCompanyId)
+    toAccountFormValues(account)
   );
   const [errors, setErrors] = useState<BankAccountFormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -87,20 +78,15 @@ function AccountFormContent({
     setValues((prev) => ({
       ...prev,
       context: nextContext,
-      companyId:
-        nextContext === 'COMPANY'
-          ? prev.companyId || fallbackCompanyId || ''
-          : prev.companyId,
     }));
-    setErrors((prev) => ({ ...prev, context: undefined, companyId: undefined }));
+    setErrors((prev) => ({ ...prev, context: undefined }));
     if (submitError) {
       setSubmitError(null);
     }
   }
 
   async function handleSave() {
-    const companyIds = companies.map((company) => company.id);
-    const nextErrors = validateAccountForm(values, companyIds);
+    const nextErrors = validateAccountForm(values);
     setErrors(nextErrors);
 
     if (hasAccountFormErrors(nextErrors)) {
@@ -118,11 +104,6 @@ function AccountFormContent({
     } finally {
       setIsSubmitting(false);
     }
-  }
-
-  function handleGoToCompanies() {
-    onClose();
-    router.push('/empresas');
   }
 
   return (
@@ -313,85 +294,7 @@ function AccountFormContent({
             {errors.context && <Text style={styles.fieldError}>{errors.context}</Text>}
           </View>
 
-          {/* Seleção da empresa quando empresarial */}
-          {values.context === 'COMPANY' && (
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>
-                Empresa vinculada <Text style={styles.requiredMark}>*</Text>
-              </Text>
-
-              {companies.length === 0 ? (
-                <View style={styles.noCompanyCard}>
-                  <Text style={styles.noCompanyText}>
-                    Você ainda não possui empresas cadastradas. Cadastre uma empresa para vincular
-                    contas empresariais.
-                  </Text>
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.goToCompaniesButton,
-                      pressed && styles.goToCompaniesButtonPressed,
-                    ]}
-                    accessibilityRole="button"
-                    onPress={handleGoToCompanies}
-                  >
-                    <BuildingIcon size={15} color={BrandColors.darkGreen} />
-                    <Text style={styles.goToCompaniesButtonText}>Cadastrar empresa</Text>
-                  </Pressable>
-                </View>
-              ) : (
-                <View
-                  style={[
-                    styles.companyList,
-                    Boolean(errors.companyId) && styles.companyListError,
-                  ]}
-                  accessibilityRole="radiogroup"
-                  accessibilityLabel="Selecionar empresa vinculada"
-                >
-                  {companies.map((company) => {
-                    const isSelected = values.companyId === company.id;
-                    const meta = [
-                      company.tradeName,
-                      company.cnpj ? formatCnpj(company.cnpj) : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ');
-
-                    return (
-                      <Pressable
-                        key={company.id}
-                        style={({ pressed }) => [
-                          styles.companyOption,
-                          isSelected && styles.companyOptionSelected,
-                          pressed && !isSelected && styles.companyOptionPressed,
-                        ]}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: isSelected }}
-                        disabled={isSubmitting}
-                        onPress={() => handleChange('companyId', company.id)}
-                      >
-                        <View style={styles.companyOptionText}>
-                          <Text numberOfLines={1} style={styles.companyOptionName}>
-                            {company.name}
-                          </Text>
-                          {meta.length > 0 && (
-                            <Text numberOfLines={1} style={styles.companyOptionMeta}>
-                              {meta}
-                            </Text>
-                          )}
-                        </View>
-                        <View style={styles.companyCheckSlot}>
-                          {isSelected && <CheckIcon size={16} color={BrandColors.darkGreen} />}
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )}
-              {errors.companyId && <Text style={styles.fieldError}>{errors.companyId}</Text>}
-            </View>
-          )}
-
-          {/* Campos opcionais de banco */}
+          {/* Instituição financeira */}
           <View style={styles.optionalSection}>
             <View style={styles.optionalHeader}>
               <Text style={styles.optionalTitle}>Dados bancários</Text>
@@ -419,52 +322,6 @@ function AccountFormContent({
               {errors.financialInstitution && (
                 <Text style={styles.fieldError}>{errors.financialInstitution}</Text>
               )}
-            </View>
-
-            <View style={styles.rowFields}>
-              <View style={[styles.fieldGroup, styles.halfField]}>
-                <Text style={styles.label}>Agência</Text>
-                <TextInput
-                  style={[
-                    styles.input,
-                    focusedField === 'agency' && styles.inputFocused,
-                    Boolean(errors.agency) && styles.inputError,
-                  ]}
-                  placeholder="Ex.: 0001"
-                  placeholderTextColor="rgba(91, 102, 96, 0.72)"
-                  maxLength={20}
-                  value={values.agency}
-                  onChangeText={(text) => handleChange('agency', text)}
-                  onFocus={() => setFocusedField('agency')}
-                  onBlur={() => setFocusedField(null)}
-                  editable={!isSubmitting}
-                  accessibilityLabel="Agência bancária"
-                />
-                {errors.agency && <Text style={styles.fieldError}>{errors.agency}</Text>}
-              </View>
-
-              <View style={[styles.fieldGroup, styles.halfField]}>
-                <Text style={styles.label}>Número da conta</Text>
-                <TextInput
-                  style={[
-                    styles.input,
-                    focusedField === 'accountNumber' && styles.inputFocused,
-                    Boolean(errors.accountNumber) && styles.inputError,
-                  ]}
-                  placeholder="Ex.: 123456-7"
-                  placeholderTextColor="rgba(91, 102, 96, 0.72)"
-                  maxLength={30}
-                  value={values.accountNumber}
-                  onChangeText={(text) => handleChange('accountNumber', text)}
-                  onFocus={() => setFocusedField('accountNumber')}
-                  onBlur={() => setFocusedField(null)}
-                  editable={!isSubmitting}
-                  accessibilityLabel="Número da conta"
-                />
-                {errors.accountNumber && (
-                  <Text style={styles.fieldError}>{errors.accountNumber}</Text>
-                )}
-              </View>
             </View>
           </View>
         </ScrollView>
@@ -515,8 +372,6 @@ function AccountFormContent({
 export function AccountFormModal({
   visible,
   account,
-  companies,
-  defaultCompanyId,
   onClose,
   onSubmit,
 }: AccountFormModalProps) {
@@ -543,8 +398,6 @@ export function AccountFormModal({
         <AccountFormContent
           key={account?.id ?? 'new-account'}
           account={account}
-          companies={companies}
-          defaultCompanyId={defaultCompanyId}
           onClose={onClose}
           onSubmit={onSubmit}
           onBusyChange={handleBusyChange}

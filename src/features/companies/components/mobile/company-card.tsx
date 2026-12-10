@@ -5,7 +5,7 @@ import { PrimaryButton } from '@shared/components';
 import { colors, FontFamily, radius, shadow } from '@shared/constants';
 import { formatCnpj } from '@shared/utils';
 import type { Company } from '../../types';
-import { getCompanyInitials } from '../../validation';
+import { getCompanyBusinessTypeLabel, getCompanyInitials } from '../../validation';
 
 export interface CompanyCardMobileProps {
   company: Company;
@@ -46,7 +46,7 @@ export function CompanyCardMobile({
       key: 'businessType',
       icon: 'briefcase',
       label: 'Tipo de negócio',
-      value: company.businessType,
+      value: getCompanyBusinessTypeLabel(company.businessType),
     });
   }
   if (company.cnpj) {
@@ -55,14 +55,6 @@ export function CompanyCardMobile({
       icon: 'file-text',
       label: 'CNPJ',
       value: formatCnpj(company.cnpj),
-    });
-  }
-  if (company.email) {
-    details.push({
-      key: 'email',
-      icon: 'mail',
-      label: 'E-mail',
-      value: company.email,
     });
   }
 
