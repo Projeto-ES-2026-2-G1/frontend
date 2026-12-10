@@ -48,7 +48,6 @@ const DRAWER_ROUTES: Record<MobileDrawerKey, Href> = {
 };
 
 const SOON_TAB_LABELS: Partial<Record<MobileTabKey, string>> = {
-  rel: 'Relatórios estará disponível em breve.',
   perfil: 'Perfil estará disponível em breve.',
 };
 

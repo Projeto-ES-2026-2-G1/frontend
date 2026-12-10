@@ -19,6 +19,7 @@ import {
 } from './icons';
 
 interface MenuItem {
+  /** Destino do item. */
   href:
     | '/dashboard'
     | '/fluxo-de-caixa'
