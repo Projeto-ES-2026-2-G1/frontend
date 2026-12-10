@@ -19,6 +19,7 @@ export {
   apiTransferDtoSchema,
   parseApiNumeric,
 } from './contracts';
+export * from './demo-seed';
 export * from './mock-fixtures';
 export * from './query-client';
 export * from './validate-response';

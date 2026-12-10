@@ -1,9 +1,10 @@
+import { createDemoTransfers } from '@shared/api';
 import { roundCurrency } from '@features/accounts/validation';
 import type { AccountTransfer } from '../types';
 
 const TRANSFERS_STORAGE_KEY = 'simplimei:transfers:v1';
 
-let memoryTransfers: AccountTransfer[] = [];
+let memoryTransfers: AccountTransfer[] = createDemoTransfers();
 
 function hasWebStorage(): boolean {
   return (
@@ -60,7 +61,10 @@ export function readLocalTransfers(): AccountTransfer[] {
   try {
     const raw = window.localStorage.getItem(TRANSFERS_STORAGE_KEY);
     if (!raw) {
-      return [];
+      const seeded = createDemoTransfers();
+      memoryTransfers = seeded;
+      window.localStorage.setItem(TRANSFERS_STORAGE_KEY, JSON.stringify(seeded));
+      return seeded.map((item) => ({ ...item }));
     }
 
     const parsed: unknown = JSON.parse(raw);
@@ -102,7 +106,7 @@ export function writeLocalTransfers(
  * Limpa o cache local de retiradas e transferências (usado no logout).
  */
 export function clearLocalTransfersCache(): void {
-  memoryTransfers = [];
+  memoryTransfers = createDemoTransfers();
 
   if (!hasWebStorage()) return;
 

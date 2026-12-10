@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios';
-import { apiClient } from '@shared/api';
+import { apiClient, createDemoAccounts } from '@shared/api';
 import {
   buildAuthApiUrl,
   buildAuthHeaders,
@@ -13,38 +13,7 @@ import { accountHasLinkedTransactions, roundCurrency } from '../validation';
 const ACCOUNTS_STORAGE_KEY = 'simplimei:accounts:v1';
 const DEFAULT_FINANCIAL_INSTITUTION = 'Carteira padrão';
 
-const DEFAULT_ACCOUNTS: BankAccount[] = [
-  {
-    id: 'account-company-default',
-    name: 'Conta empresarial principal',
-    financialInstitution: null,
-    agency: null,
-    accountNumber: null,
-    initialBalance: 0,
-    currentBalance: 0,
-    context: 'COMPANY',
-    companyId: null,
-    transactionsCount: 0,
-    hasTransactions: false,
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-  },
-  {
-    id: 'account-personal-default',
-    name: 'Conta pessoal principal',
-    financialInstitution: null,
-    agency: null,
-    accountNumber: null,
-    initialBalance: 0,
-    currentBalance: 0,
-    context: 'PERSONAL',
-    companyId: null,
-    transactionsCount: 0,
-    hasTransactions: false,
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-  },
-];
+const DEFAULT_ACCOUNTS: BankAccount[] = createDemoAccounts();
 
 let memoryAccounts: BankAccount[] = DEFAULT_ACCOUNTS.map((account) => ({ ...account }));
 const inFlightDefaultAccounts = new Map<

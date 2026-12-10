@@ -1,7 +1,8 @@
 import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
-import type { TextInput } from 'react-native';
+import { Pressable, StyleSheet, Text, type TextInput } from 'react-native';
 import { router } from 'expo-router';
-import { queryClient } from '@shared/api';
+import { BrandColors, FontFamily } from '@shared';
+import { DEMO_USER_EMAIL, DEMO_USER_PASSWORD, queryClient } from '@shared/api';
 import { COMPANIES_QUERY_KEY } from '@features/companies/context';
 import {
   authenticateWithCredentials,
@@ -106,6 +107,34 @@ export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
       }
     }
 
+    async function handleDemoLogin() {
+      if (isSubmitting) return;
+
+      setIdentifier(DEMO_USER_EMAIL);
+      setPassword(DEMO_USER_PASSWORD);
+      setErrors({});
+      setApiError(null);
+      setIsSubmitting(true);
+
+      try {
+        await authenticateWithCredentials({
+          identifier: DEMO_USER_EMAIL,
+          password: DEMO_USER_PASSWORD,
+        });
+        await queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY });
+        router.replace(getPostAuthRoute());
+      } catch (error) {
+        setApiError(
+          getAuthErrorMessage(
+            error,
+            'Não foi possível entrar na conta demonstração. Tente novamente.'
+          )
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+    }
+
     return (
       <AuthCard
         title="Entrar"
@@ -166,6 +195,23 @@ export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
         >
           Entrar
         </PrimaryButton>
+        <Pressable
+          style={({ pressed }) => [
+            styles.demoButton,
+            pressed && !isSubmitting && styles.demoButtonPressed,
+            isSubmitting && styles.demoButtonDisabled,
+          ]}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isSubmitting }}
+          disabled={isSubmitting}
+          onPress={() => {
+            void handleDemoLogin();
+          }}
+        >
+          <Text style={styles.demoButtonText}>
+            Entrar com conta demonstração
+          </Text>
+        </Pressable>
         <SwitchNotice
           notice="Ainda não tem conta?"
           linkLabel="Criar conta"
@@ -176,3 +222,27 @@ export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
     );
   }
 );
+
+const styles = StyleSheet.create({
+  demoButton: {
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: BrandColors.darkGreen,
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  demoButtonPressed: {
+    backgroundColor: '#EEF5EC',
+  },
+  demoButtonDisabled: {
+    opacity: 0.6,
+  },
+  demoButtonText: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 15,
+    color: BrandColors.darkGreen,
+  },
+});

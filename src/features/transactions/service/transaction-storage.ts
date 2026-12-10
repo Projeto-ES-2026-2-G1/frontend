@@ -1,9 +1,10 @@
+import { createDemoTransactions } from '@shared/api';
 import { roundCurrency } from '@features/accounts/validation';
 import type { FinancialTransaction } from '../types';
 
 const TRANSACTIONS_STORAGE_KEY = 'simplimei:transactions:v1';
 
-let memoryTransactions: FinancialTransaction[] = [];
+let memoryTransactions: FinancialTransaction[] = createDemoTransactions();
 
 function hasWebStorage(): boolean {
   return (
@@ -60,7 +61,10 @@ export function readLocalTransactions(): FinancialTransaction[] {
   try {
     const raw = window.localStorage.getItem(TRANSACTIONS_STORAGE_KEY);
     if (!raw) {
-      return [];
+      const seeded = createDemoTransactions();
+      memoryTransactions = seeded;
+      window.localStorage.setItem(TRANSACTIONS_STORAGE_KEY, JSON.stringify(seeded));
+      return seeded.map((item) => ({ ...item }));
     }
 
     const parsed: unknown = JSON.parse(raw);
@@ -102,7 +106,7 @@ export function writeLocalTransactions(
  * Limpa o cache local de receitas e despesas (usado no logout).
  */
 export function clearLocalTransactionsCache(): void {
-  memoryTransactions = [];
+  memoryTransactions = createDemoTransactions();
 
   if (!hasWebStorage()) return;
 

@@ -1,3 +1,4 @@
+import { DEMO_USER_ID } from '@shared/api';
 import { ALL_STANDARD_CATEGORY_KEYS } from '../constants';
 import type { CategoryPreferences, CategoryPreferencesService } from '../types';
 
@@ -16,10 +17,11 @@ function buildStorageKey(userId?: string): string {
     : `${PREFERENCES_STORAGE_KEY_PREFIX}:default`;
 }
 
-function createDefaultPreferences(): CategoryPreferences {
+function createDefaultPreferences(userId?: string): CategoryPreferences {
+  const isDemoUser = userId?.trim() === DEMO_USER_ID;
   return {
     activeStandardKeys: [...ALL_STANDARD_CATEGORY_KEYS],
-    hasCompletedInitialSelection: false,
+    hasCompletedInitialSelection: isDemoUser,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -54,7 +56,7 @@ function readLocalPreferences(userId?: string): CategoryPreferences {
     if (existing) {
       return { ...existing, activeStandardKeys: [...existing.activeStandardKeys] };
     }
-    const defaults = createDefaultPreferences();
+    const defaults = createDefaultPreferences(userId);
     memoryPreferencesByKey.set(storageKey, defaults);
     return { ...defaults, activeStandardKeys: [...defaults.activeStandardKeys] };
   }
@@ -62,7 +64,7 @@ function readLocalPreferences(userId?: string): CategoryPreferences {
   try {
     const stored = window.localStorage.getItem(storageKey);
     if (!stored) {
-      const defaults = createDefaultPreferences();
+      const defaults = createDefaultPreferences(userId);
       memoryPreferencesByKey.set(storageKey, defaults);
       return { ...defaults, activeStandardKeys: [...defaults.activeStandardKeys] };
     }
@@ -72,7 +74,7 @@ function readLocalPreferences(userId?: string): CategoryPreferences {
     memoryPreferencesByKey.set(storageKey, normalized);
     return normalized;
   } catch {
-    const fallback = memoryPreferencesByKey.get(storageKey) ?? createDefaultPreferences();
+    const fallback = memoryPreferencesByKey.get(storageKey) ?? createDefaultPreferences(userId);
     return { ...fallback, activeStandardKeys: [...fallback.activeStandardKeys] };
   }
 }

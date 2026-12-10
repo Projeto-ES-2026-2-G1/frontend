@@ -1,24 +1,12 @@
 import { isAxiosError } from 'axios';
-import { apiClient, getApiBaseUrl } from '@shared/api';
+import { apiClient, createDemoCompanies, getApiBaseUrl } from '@shared/api';
 import type { Company, CompanyPayload } from '../types';
 import { normalizeCnpjDigits } from '../validation';
 
 const COMPANIES_STORAGE_KEY = 'simplimei:companies:v1';
 const ACTIVE_COMPANY_STORAGE_KEY = 'simplimei:active-company-id:v1';
 
-const DEFAULT_COMPANIES: Company[] = [
-  {
-    id: 'company-principal-1',
-    name: 'Minha empresa',
-    tradeName: null,
-    businessType: 'Microempreendedor',
-    cnpj: null,
-    email: null,
-    isPrimary: true,
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-  },
-];
+const DEFAULT_COMPANIES: Company[] = createDemoCompanies();
 
 let memoryCompanies: Company[] = DEFAULT_COMPANIES.map((company) => ({ ...company }));
 let memoryActiveCompanyId: string | null = DEFAULT_COMPANIES[0].id;

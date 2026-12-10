@@ -12,7 +12,7 @@ import {
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import { queryClient } from '@shared/api';
+import { DEMO_USER_EMAIL, DEMO_USER_PASSWORD, queryClient } from '@shared/api';
 import {
   FeedbackBanner,
   Logo,
@@ -122,6 +122,39 @@ export function LoginScreenMobile({
     }
   }
 
+  async function handleDemoLogin() {
+    if (isSubmitting) return;
+
+    if (onLogin) {
+      onLogin(DEMO_USER_EMAIL, DEMO_USER_PASSWORD);
+      return;
+    }
+
+    setIdentifier(DEMO_USER_EMAIL);
+    setPassword(DEMO_USER_PASSWORD);
+    setErrors({});
+    setApiError(null);
+    setIsSubmitting(true);
+
+    try {
+      await authenticateWithCredentials({
+        identifier: DEMO_USER_EMAIL,
+        password: DEMO_USER_PASSWORD,
+      });
+      await queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY });
+      router.replace(getPostAuthRoute());
+    } catch (error) {
+      setApiError(
+        getAuthErrorMessage(
+          error,
+          'Não foi possível entrar na conta demonstração. Tente novamente.'
+        )
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView
@@ -219,6 +252,24 @@ export function LoginScreenMobile({
               loading={isSubmitting}
             />
 
+            <TouchableOpacity
+              style={[
+                styles.demoButton,
+                isSubmitting && styles.demoButtonDisabled,
+              ]}
+              disabled={isSubmitting}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Entrar com conta demonstração"
+              onPress={() => {
+                void handleDemoLogin();
+              }}
+            >
+              <Text style={styles.demoButtonText}>
+                Entrar com conta demonstração
+              </Text>
+            </TouchableOpacity>
+
             <Text style={styles.signup}>
               Não tem uma conta?{' '}
               <Text
@@ -298,6 +349,24 @@ const styles = StyleSheet.create({
   forgotText: {
     fontFamily: FontFamily.bodyBold,
     fontSize: 12,
+    color: colors.primary,
+  },
+  demoButton: {
+    height: 48,
+    marginTop: 12,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  demoButtonDisabled: {
+    opacity: 0.6,
+  },
+  demoButtonText: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 14,
     color: colors.primary,
   },
   signup: {

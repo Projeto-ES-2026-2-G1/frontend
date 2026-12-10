@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios';
-import { apiClient } from '@shared/api';
+import { apiClient, getApiBaseUrl } from '@shared/api';
 import type {
   PasswordRecoveryAdapter,
   PasswordRecoveryRequest,
@@ -13,12 +13,6 @@ const SIMULATED_DELAY_MS = 450;
 
 let customAdapter: PasswordRecoveryAdapter | null = null;
 let lastLocalToken: string | null = null;
-
-function getApiBaseUrl(): string | null {
-  const raw = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (!raw) return null;
-  return raw.replace(/\/+$/, '');
-}
 
 function extractApiErrorMessage(error: unknown, fallback: string): string {
   if (isAxiosError(error)) {

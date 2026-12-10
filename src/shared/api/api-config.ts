@@ -24,29 +24,25 @@ export function getAuthHeaderProvider(): AuthHeaderProvider | null {
 }
 
 /**
- * Retorna a URL base da API quando configurada e o modo `mock` não está ativo.
+ * Branch `demo-ready`: opera exclusivamente em modo local/mock (100% front-end),
+ * ignorando qualquer variável `EXPO_PUBLIC_API_URL` para evitar chamadas HTTP externas.
  */
 export function getApiBaseUrl(): string | null {
-  const mode = process.env.EXPO_PUBLIC_API_MODE?.trim().toLowerCase();
-  if (mode === 'mock') return null;
-
-  const raw = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (!raw) return null;
-  return raw.replace(/\/+$/, '');
+  return null;
 }
 
 /**
- * Indica o modo ativo de dados da aplicação (`mock` ou `real`).
+ * Indica o modo ativo de dados da aplicação (`mock` na branch `demo-ready`).
  */
 export function getApiMode(): ApiMode {
-  return getApiBaseUrl() ? 'real' : 'mock';
+  return 'mock';
 }
 
 /**
  * Indica se a camada de serviços deve operar sobre fixtures/persistência local.
  */
 export function isMockApiMode(): boolean {
-  return getApiMode() === 'mock';
+  return true;
 }
 
 /**

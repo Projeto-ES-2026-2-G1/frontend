@@ -44,7 +44,9 @@ RUN npx tsc --noEmit && npx expo lint
 # ==============================================================================
 FROM deps AS dev
 
-ENV NODE_ENV=development
+ENV NODE_ENV=development \
+    EXPO_PUBLIC_API_MODE=mock \
+    EXPO_PUBLIC_API_URL=""
 COPY --link app.json tsconfig.json eslint.config.js ./
 COPY --link assets ./assets
 COPY --link src ./src
@@ -58,7 +60,9 @@ CMD ["npx", "expo", "start", "--web", "--port", "8081"]
 FROM deps AS builder
 
 ARG EXPO_PUBLIC_API_URL=""
+ARG EXPO_PUBLIC_API_MODE="mock"
 ENV NODE_ENV=production \
+    EXPO_PUBLIC_API_MODE=${EXPO_PUBLIC_API_MODE} \
     EXPO_PUBLIC_API_URL=${EXPO_PUBLIC_API_URL}
 
 # Copy only build-relevant files to maximize cache hits
