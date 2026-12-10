@@ -11,22 +11,18 @@ import {
   CashFlowIcon,
   CategoriesIcon,
   CompanyIcon,
-  CustomersIcon,
   HomeIcon,
-  ReportIcon,
-  SettingsIcon,
   type DashboardIconProps,
 } from './icons';
 
 interface MenuItem {
-  /** Destino do item ("#" = ainda sem tela, como no site). */
+  /** Destino do item. */
   href:
     | '/dashboard'
     | '/fluxo-de-caixa'
     | '/empresas'
     | '/contas'
-    | '/categorias'
-    | '#';
+    | '/categorias';
   label: string;
   Icon: ComponentType<DashboardIconProps>;
 }
@@ -39,9 +35,6 @@ const MENU_ITEMS: MenuItem[] = [
   { href: '/empresas', label: 'Empresas', Icon: CompanyIcon },
   { href: '/contas', label: 'Contas', Icon: AccountsIcon },
   { href: '/categorias', label: 'Categorias', Icon: CategoriesIcon },
-  { href: '#', label: 'Clientes', Icon: CustomersIcon },
-  { href: '#', label: 'Relatórios', Icon: ReportIcon },
-  { href: '#', label: 'Configurações', Icon: SettingsIcon },
 ];
 
 export interface DashboardSidebarProps {
@@ -57,10 +50,7 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
   const pathname = usePathname();
   const { activeCompany } = useCompanies();
 
-  const itemIsCurrent = (href: MenuItem['href']) => {
-    if (href === '#') return false;
-    return pathname === href;
-  };
+  const itemIsCurrent = (href: MenuItem['href']) => pathname === href;
 
   const companyName = activeCompany?.name ?? 'Nenhuma empresa';
   const companySubtitle =
@@ -70,8 +60,6 @@ export function DashboardSidebar({ isCompact = false }: DashboardSidebarProps) {
   const companyInitials = activeCompany ? getCompanyInitials(activeCompany.name) : 'ME';
 
   function openItem(item: MenuItem) {
-    // Itens sem tela não navegam (o site também impedia esses links).
-    if (item.href === '#') return;
     router.push(item.href as Href);
   }
 
