@@ -212,27 +212,6 @@ function writeCachedCompanies(
   return normalized;
 }
 
-function upsertCachedCompany(company: Company, userId?: string): Company[] {
-  const current = readCachedCompanies(userId, false);
-  const exists = current.some((item) => item.id === company.id);
-  const next = exists
-    ? current.map((item) =>
-        item.id === company.id
-          ? company
-          : company.isPrimary
-            ? { ...item, isPrimary: false }
-            : item
-      )
-    : [
-        ...current.map((item) =>
-          company.isPrimary ? { ...item, isPrimary: false } : item
-        ),
-        company,
-      ];
-
-  return writeCachedCompanies(next, userId, company.isPrimary ? company.id : undefined);
-}
-
 function buildApiCompanyRequestBody(payload: CompanyPayload) {
   return {
     name: payload.name.trim(),
@@ -305,29 +284,36 @@ function generateLocalCompanyId(): string {
 
 /**
  * Lista todas as empresas cadastradas pelo usuário (`GET /api/users/{userId}/companies`).
- * Caso o endpoint GET ainda não esteja exposto no servidor (404/405), utiliza o cache
- * persistido por usuário alimentado no cadastro inicial e nas operações POST/PUT.
  */
 export async function listCompanies(userId?: string): Promise<Company[]> {
   const api = await resolveAuthenticatedApiCall('GET', '', userId);
   if (api) {
-    try {
-      const response = await apiClient.get<unknown>(api.url, { headers: api.headers });
-      const fetched = ensureSinglePrimary(extractApiList(response.data));
-      writeCachedCompanies(fetched, api.userId);
-      return fetched;
-    } catch (error) {
-      if (
-        isAxiosError(error) &&
-        (error.response?.status === 404 || error.response?.status === 405)
-      ) {
-        return readCachedCompanies(api.userId, false);
-      }
-      throw error;
-    }
+    const response = await apiClient.get<unknown>(api.url, { headers: api.headers });
+    return ensureSinglePrimary(extractApiList(response.data));
   }
 
   return readCachedCompanies(undefined, true);
+}
+
+/**
+ * Busca uma empresa específica do usuário (`GET /api/users/{userId}/companies/{companyId}`).
+ */
+export async function getCompany(id: string, userId?: string): Promise<Company> {
+  const api = await resolveAuthenticatedApiCall('GET', `/${id}`, userId);
+  if (api) {
+    const response = await apiClient.get<unknown>(api.url, { headers: api.headers });
+    const company = normalizeApiCompany(response.data);
+    if (!company) {
+      throw new Error('Resposta inválida ao consultar a empresa.');
+    }
+    return company;
+  }
+
+  const found = readCachedCompanies(undefined, true).find((item) => item.id === id);
+  if (!found) {
+    throw new Error('Empresa não encontrada.');
+  }
+  return found;
 }
 
 /**
@@ -348,7 +334,6 @@ export async function createCompany(
     if (!created) {
       throw new Error('Resposta inválida ao cadastrar a empresa.');
     }
-    upsertCachedCompany(created, api.userId);
     return created;
   }
 
@@ -400,7 +385,6 @@ export async function updateCompany(
     if (!updated) {
       throw new Error('Resposta inválida ao atualizar a empresa.');
     }
-    upsertCachedCompany(updated, api.userId);
     return updated;
   }
 
@@ -446,11 +430,7 @@ export async function setPrimaryCompany(
 ): Promise<Company[]> {
   if (!isMockApiMode()) {
     const resolvedUserId = getApiUserId(userId) ?? undefined;
-    const current = readCachedCompanies(resolvedUserId, false);
-    const target = existingCompany ?? current.find((item) => item.id === id);
-    if (!target) {
-      throw new Error('Empresa não encontrada.');
-    }
+    const target = existingCompany ?? (await getCompany(id, resolvedUserId));
 
     await updateCompany(
       id,
@@ -482,32 +462,31 @@ export async function setPrimaryCompany(
 }
 
 /**
- * Sincroniza a primeira empresa criada no cadastro inicial com o cache local
- * de empresas e a define como empresa ativa padrão.
+ * Sincroniza a primeira empresa criada no cadastro inicial como empresa ativa padrão
+ * (e no cache local quando em modo mock).
  */
 export function syncInitialCompanyLocally(
   company: Company,
-  userId?: string
+  _userId?: string
 ): Company[] {
-  const resolvedUserId = userId?.trim() || (isMockApiMode() ? undefined : getAuthUserId() ?? undefined);
   const normalizedCompany: Company = {
     ...company,
     businessType: normalizeCompanyBusinessType(company.businessType),
     isPrimary: true,
   };
-  const persisted = writeCachedCompanies([normalizedCompany], resolvedUserId, normalizedCompany.id);
   writeStoredActiveCompanyId(normalizedCompany.id);
-  return persisted;
+  if (isMockApiMode()) {
+    return writeCachedCompanies([normalizedCompany], undefined, normalizedCompany.id);
+  }
+  return [normalizedCompany];
 }
 
 /**
- * Limpa a empresa ativa selecionada e o cache mock genérico (usado no logout).
- * No modo real, o cache por `userId` permanece isolado para suportar re-login
- * enquanto o endpoint `GET /api/users/{userId}/companies` não estiver exposto.
+ * Limpa a empresa ativa selecionada e o cache local de empresas (usado no logout).
  */
 export function clearLocalCompaniesCache(): void {
   memoryActiveCompanyId = null;
-  memoryCompaniesByKey.delete(COMPANIES_STORAGE_KEY_PREFIX);
+  memoryCompaniesByKey.clear();
   removeAppStorageItem(ACTIVE_COMPANY_STORAGE_KEY);
   removeAppStorageItem(COMPANIES_STORAGE_KEY_PREFIX);
 }
