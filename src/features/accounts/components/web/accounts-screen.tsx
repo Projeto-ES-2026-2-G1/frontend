@@ -12,7 +12,7 @@ import { Redirect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandColors, FontFamily, formatCurrency } from '@shared';
 import { useResponsive } from '@shared/hooks';
-import { isLoggedIn } from '@features/auth';
+import { useIsLoggedIn } from '@features/auth';
 import { ActiveCompanySelector } from '@features/companies/components/web/active-company-selector';
 import { useCompanies } from '@features/companies/context';
 import { DashboardSidebar } from '@features/dashboard/components/web/dashboard-sidebar';
@@ -41,8 +41,9 @@ const CONTEXT_FILTER_OPTIONS: { value: AccountContextFilter; label: string }[] =
  * Rota protegida: sem sessão autenticada, redireciona para `/login`.
  */
 export function AccountsScreen() {
+  const authenticated = useIsLoggedIn();
   const { isMenuInline } = useResponsive();
-  const { companies, activeCompanyId, primaryCompany } = useCompanies();
+  const { companies } = useCompanies();
   const {
     accounts,
     personalAccounts,
@@ -82,8 +83,6 @@ export function AccountsScreen() {
       const searchable = [
         account.name,
         account.financialInstitution,
-        account.agency,
-        account.accountNumber,
         contextLabel,
       ]
         .filter(Boolean)
@@ -94,11 +93,9 @@ export function AccountsScreen() {
     });
   }, [accounts, companies, contextFilter, searchQuery]);
 
-  if (!isLoggedIn()) {
+  if (!authenticated) {
     return <Redirect href="/login" />;
   }
-
-  const defaultCompanyId = activeCompanyId ?? primaryCompany?.id ?? companies[0]?.id ?? null;
 
   function handleOpenCreate() {
     setEditingAccount(null);
@@ -274,7 +271,7 @@ export function AccountsScreen() {
               <View style={[styles.toolbarFilters, isMenuInline && styles.toolbarFiltersCompact]}>
                 <TextInput
                   style={[styles.searchInput, isMenuInline && styles.searchInputCompact]}
-                  placeholder="Buscar por conta, banco, agência ou empresa"
+                  placeholder="Buscar por conta, instituição ou contexto"
                   placeholderTextColor="rgba(91, 102, 96, 0.8)"
                   accessibilityLabel="Buscar contas financeiras"
                   value={searchQuery}
@@ -394,8 +391,6 @@ export function AccountsScreen() {
       <AccountFormModal
         visible={formModalVisible}
         account={editingAccount}
-        companies={companies}
-        defaultCompanyId={defaultCompanyId}
         onClose={handleCloseFormModal}
         onSubmit={handleSubmitForm}
       />

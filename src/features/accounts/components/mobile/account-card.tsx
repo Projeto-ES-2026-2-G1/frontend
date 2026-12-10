@@ -5,10 +5,7 @@ import { PrimaryButton } from '@shared/components';
 import { colors, FontFamily, radius, shadow } from '@shared/constants';
 import { formatCurrency } from '@shared/utils';
 import type { BankAccount } from '../../types';
-import {
-  accountHasLinkedTransactions,
-  formatBankDetails,
-} from '../../validation';
+import { accountHasLinkedTransactions } from '../../validation';
 
 export interface AccountCardMobileProps {
   account: BankAccount;
@@ -26,7 +23,6 @@ export function AccountCardMobile({
   const isCompany = account.context === 'COMPANY';
   const isNegative = account.currentBalance < 0;
   const hasLinked = accountHasLinkedTransactions(account);
-  const bankDetails = formatBankDetails(account);
 
   const linkedLabel =
     account.transactionsCount > 0
@@ -103,31 +99,19 @@ export function AccountCardMobile({
         </View>
       </View>
 
-      {account.financialInstitution || bankDetails ? (
+      {account.financialInstitution ? (
         <View style={styles.details}>
-          {account.financialInstitution ? (
-            <View style={styles.detailRow}>
-              <Feather name="home" size={13} color={colors.textMuted} />
-              <Text style={styles.detailLabel}>Instituição:</Text>
-              <Text style={styles.detailValue} numberOfLines={1}>
-                {account.financialInstitution}
-              </Text>
-            </View>
-          ) : null}
-
-          {bankDetails ? (
-            <View style={styles.detailRow}>
-              <Feather name="hash" size={13} color={colors.textMuted} />
-              <Text style={styles.detailLabel}>Dados:</Text>
-              <Text style={styles.detailValue} numberOfLines={1}>
-                {bankDetails}
-              </Text>
-            </View>
-          ) : null}
+          <View style={styles.detailRow}>
+            <Feather name="home" size={13} color={colors.textMuted} />
+            <Text style={styles.detailLabel}>Instituição:</Text>
+            <Text style={styles.detailValue} numberOfLines={1}>
+              {account.financialInstitution}
+            </Text>
+          </View>
         </View>
       ) : (
         <Text style={styles.noDetails}>
-          Nenhum dado bancário opcional informado.
+          Nenhuma instituição financeira informada.
         </Text>
       )}
 

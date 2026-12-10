@@ -393,7 +393,6 @@ export function filterTransactions(
   transactions: FinancialTransaction[],
   criteria: TransactionFilterCriteria,
   options?: {
-    accountCompanyMap?: Map<string, string | null>;
     accountNameMap?: Map<string, string>;
     selectedCategoryName?: string | null;
   }
@@ -431,16 +430,6 @@ export function filterTransactions(
 
     if (criteria.bankAccountId && item.bankAccountId !== criteria.bankAccountId) {
       return false;
-    }
-
-    if (criteria.companyId) {
-      if (item.context !== 'COMPANY') {
-        return false;
-      }
-      const mappedCompany = options?.accountCompanyMap?.get(item.bankAccountId);
-      if (mappedCompany !== undefined && mappedCompany !== null && mappedCompany !== criteria.companyId) {
-        return false;
-      }
     }
 
     if (normalizedQuery) {

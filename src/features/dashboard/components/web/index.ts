@@ -10,4 +10,3 @@ export * from './icons';
 export * from './indicator-card';
 export * from './quick-shortcuts';
 export * from './transactions-table';
-export * from './upcoming-dues';

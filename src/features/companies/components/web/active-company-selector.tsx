@@ -12,7 +12,7 @@ import { router } from 'expo-router';
 import { BrandColors, FontFamily, formatCnpj } from '@shared';
 import { useDisclosure } from '@shared/hooks';
 import { useCompanies } from '../../context';
-import { getCompanyInitials } from '../../validation';
+import { getCompanyBusinessTypeLabel, getCompanyInitials } from '../../validation';
 import { BuildingIcon, CheckIcon, ChevronDownIcon, CloseIcon, StarIcon } from './icons';
 
 export interface ActiveCompanySelectorProps {
@@ -137,7 +137,7 @@ export function ActiveCompanySelector({
                   const isSelected = company.id === activeCompanyId;
                   const metaParts = [
                     company.tradeName,
-                    company.businessType,
+                    getCompanyBusinessTypeLabel(company.businessType),
                     company.cnpj ? formatCnpj(company.cnpj) : null,
                   ].filter(Boolean);
 

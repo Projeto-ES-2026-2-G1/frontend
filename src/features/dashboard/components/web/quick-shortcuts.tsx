@@ -8,11 +8,10 @@ import {
   CashFlowIcon,
   MinusIcon,
   PlusIcon,
-  TransferIcon,
   type DashboardIconProps,
 } from './icons';
 
-type ShortcutKey = 'income' | 'expense' | 'transfer' | 'cashFlow';
+type ShortcutKey = 'income' | 'expense' | 'cashFlow';
 
 interface Shortcut {
   key: ShortcutKey;
@@ -23,7 +22,6 @@ interface Shortcut {
 const SHORTCUTS: Shortcut[] = [
   { key: 'income', label: 'Nova receita', Icon: PlusIcon },
   { key: 'expense', label: 'Nova despesa', Icon: MinusIcon },
-  { key: 'transfer', label: 'Registrar transferência', Icon: TransferIcon },
   { key: 'cashFlow', label: 'Fluxo de caixa', Icon: CashFlowIcon },
 ];
 
@@ -32,7 +30,6 @@ export interface QuickShortcutsProps {
   columns: 1 | 2 | 3;
   onPressNewIncome?: () => void;
   onPressNewExpense?: () => void;
-  onPressNewTransfer?: () => void;
   onPressCashFlow?: () => void;
 }
 
@@ -43,11 +40,9 @@ export function QuickShortcuts({
   columns,
   onPressNewIncome,
   onPressNewExpense,
-  onPressNewTransfer,
   onPressCashFlow,
 }: QuickShortcutsProps) {
-  // O site usa 4 colunas no desktop (e menos nas telas pequenas).
-  const perRow = columns === 3 ? 4 : columns;
+  const perRow = columns;
 
   const rows: Shortcut[][] = [];
   for (let index = 0; index < SHORTCUTS.length; index += perRow) {
@@ -59,8 +54,6 @@ export function QuickShortcuts({
       onPressNewIncome?.();
     } else if (key === 'expense') {
       onPressNewExpense?.();
-    } else if (key === 'transfer') {
-      onPressNewTransfer?.();
     } else if (key === 'cashFlow') {
       if (onPressCashFlow) {
         onPressCashFlow();

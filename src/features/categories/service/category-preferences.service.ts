@@ -1,13 +1,10 @@
+import { getAppStorageItem, setAppStorageItem } from '@shared/storage';
 import { ALL_STANDARD_CATEGORY_KEYS } from '../constants';
 import type { CategoryPreferences, CategoryPreferencesService } from '../types';
 
 const PREFERENCES_STORAGE_KEY_PREFIX = 'simplimei:category-preferences:v1';
 
 const memoryPreferencesByKey = new Map<string, CategoryPreferences>();
-
-function hasWebStorage(): boolean {
-  return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
-}
 
 function buildStorageKey(userId?: string): string {
   const normalized = userId?.trim();
@@ -49,19 +46,13 @@ function normalizePreferences(raw: unknown): CategoryPreferences {
 function readLocalPreferences(userId?: string): CategoryPreferences {
   const storageKey = buildStorageKey(userId);
 
-  if (!hasWebStorage()) {
-    const existing = memoryPreferencesByKey.get(storageKey);
-    if (existing) {
-      return { ...existing, activeStandardKeys: [...existing.activeStandardKeys] };
-    }
-    const defaults = createDefaultPreferences();
-    memoryPreferencesByKey.set(storageKey, defaults);
-    return { ...defaults, activeStandardKeys: [...defaults.activeStandardKeys] };
-  }
-
   try {
-    const stored = window.localStorage.getItem(storageKey);
+    const stored = getAppStorageItem(storageKey);
     if (!stored) {
+      const existing = memoryPreferencesByKey.get(storageKey);
+      if (existing) {
+        return { ...existing, activeStandardKeys: [...existing.activeStandardKeys] };
+      }
       const defaults = createDefaultPreferences();
       memoryPreferencesByKey.set(storageKey, defaults);
       return { ...defaults, activeStandardKeys: [...defaults.activeStandardKeys] };
@@ -89,15 +80,7 @@ function writeLocalPreferences(
   };
 
   memoryPreferencesByKey.set(storageKey, snapshot);
-
-  if (hasWebStorage()) {
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(snapshot));
-    } catch {
-      // Ignora erro de quota/privacidade mantendo estado em memória.
-    }
-  }
-
+  setAppStorageItem(storageKey, JSON.stringify(snapshot));
   return snapshot;
 }
 

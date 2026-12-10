@@ -1,6 +1,11 @@
 import { isAxiosError } from 'axios';
 import { apiClient } from '@shared/api';
 import {
+  getAppStorageItem,
+  removeAppStorageItem,
+  setAppStorageItem,
+} from '@shared/storage';
+import {
   buildAuthApiUrl,
   buildAuthHeaders,
   getAuthApiBaseUrl,
@@ -18,12 +23,9 @@ const DEFAULT_ACCOUNTS: BankAccount[] = [
     id: 'account-company-default',
     name: 'Conta empresarial principal',
     financialInstitution: null,
-    agency: null,
-    accountNumber: null,
     initialBalance: 0,
     currentBalance: 0,
     context: 'COMPANY',
-    companyId: null,
     transactionsCount: 0,
     hasTransactions: false,
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -33,12 +35,9 @@ const DEFAULT_ACCOUNTS: BankAccount[] = [
     id: 'account-personal-default',
     name: 'Conta pessoal principal',
     financialInstitution: null,
-    agency: null,
-    accountNumber: null,
     initialBalance: 0,
     currentBalance: 0,
     context: 'PERSONAL',
-    companyId: null,
     transactionsCount: 0,
     hasTransactions: false,
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -118,18 +117,7 @@ async function resolveAuthenticatedApiCall(
  */
 export function clearLocalAccountsCache(): void {
   memoryAccounts = DEFAULT_ACCOUNTS.map((account) => ({ ...account }));
-
-  if (!hasWebStorage()) return;
-
-  try {
-    window.localStorage.removeItem(ACCOUNTS_STORAGE_KEY);
-  } catch {
-    // Ignora erro de storage.
-  }
-}
-
-function hasWebStorage(): boolean {
-  return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+  removeAppStorageItem(ACCOUNTS_STORAGE_KEY);
 }
 
 function normalizeOptionalString(value: unknown): string | null {
@@ -205,12 +193,6 @@ function normalizeApiAccount(raw: unknown): BankAccount | null {
         record.possuiTransacoes
     ) || transactionsCount > 0;
 
-  const rawCompanyId = record.companyId ?? record.company_id ?? record.empresaId;
-  const companyId =
-    context === 'COMPANY' && (typeof rawCompanyId === 'string' || typeof rawCompanyId === 'number')
-      ? String(rawCompanyId).trim() || null
-      : null;
-
   return {
     id: String(rawId),
     name: rawName.trim(),
@@ -222,14 +204,9 @@ function normalizeApiAccount(raw: unknown): BankAccount | null {
         record.instituicaoFinanceira ??
         record.banco
     ),
-    agency: normalizeOptionalString(record.agency ?? record.agencia),
-    accountNumber: normalizeOptionalString(
-      record.accountNumber ?? record.account_number ?? record.numeroConta ?? record.numero_conta
-    ),
     initialBalance,
     currentBalance,
     context,
-    companyId,
     transactionsCount,
     hasTransactions,
     initialBalanceUpdatedAt:
@@ -261,14 +238,10 @@ function extractApiList(data: unknown): BankAccount[] {
 }
 
 function readLocalAccounts(): BankAccount[] {
-  if (!hasWebStorage()) {
-    return memoryAccounts.map((account) => ({ ...account }));
-  }
-
   try {
-    const stored = window.localStorage.getItem(ACCOUNTS_STORAGE_KEY);
+    const stored = getAppStorageItem(ACCOUNTS_STORAGE_KEY);
     if (!stored) {
-      window.localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(DEFAULT_ACCOUNTS));
+      setAppStorageItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(DEFAULT_ACCOUNTS));
       return DEFAULT_ACCOUNTS.map((account) => ({ ...account }));
     }
 
@@ -288,15 +261,7 @@ function readLocalAccounts(): BankAccount[] {
 function writeLocalAccounts(accounts: BankAccount[]): BankAccount[] {
   const copy = accounts.map((account) => ({ ...account }));
   memoryAccounts = copy;
-
-  if (hasWebStorage()) {
-    try {
-      window.localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(copy));
-    } catch {
-      // Ignora erro de quota/privacidade mantendo estado em memória.
-    }
-  }
-
+  setAppStorageItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(copy));
   return copy;
 }
 
@@ -373,9 +338,6 @@ function buildApiRequestBody(payload: BankAccountPayload) {
       payload.financialInstitution?.trim() || DEFAULT_FINANCIAL_INSTITUTION,
     initialBalance: roundCurrency(payload.initialBalance),
     context: payload.context,
-    companyId: payload.context === 'COMPANY' ? payload.companyId ?? null : null,
-    agency: payload.agency?.trim() || null,
-    accountNumber: payload.accountNumber?.trim() || null,
   };
 }
 
@@ -399,8 +361,7 @@ export async function listAccounts(userId?: string): Promise<BankAccount[]> {
  * com a camada compartilhada (#19) consumida por #50 e #56.
  */
 export async function ensureDefaultAccounts(
-  userId?: string,
-  defaultCompanyId: string | null = null
+  userId?: string
 ): Promise<{ personal: BankAccount; company: BankAccount; accounts: BankAccount[] }> {
   const flightKey = userId?.trim() || getAuthUserId() || '__local__';
   const existingPromise = inFlightDefaultAccounts.get(flightKey);
@@ -420,8 +381,6 @@ export async function ensureDefaultAccounts(
           initialBalance: 0,
           context: 'PERSONAL',
           financialInstitution: DEFAULT_FINANCIAL_INSTITUTION,
-          agency: null,
-          accountNumber: null,
         },
         userId
       );
@@ -433,10 +392,7 @@ export async function ensureDefaultAccounts(
           name: 'Conta empresarial principal',
           initialBalance: 0,
           context: 'COMPANY',
-          companyId: defaultCompanyId,
           financialInstitution: DEFAULT_FINANCIAL_INSTITUTION,
-          agency: null,
-          accountNumber: null,
         },
         userId
       );
@@ -481,12 +437,9 @@ export async function createAccount(
     id: generateLocalAccountId(),
     name: payload.name.trim(),
     financialInstitution: payload.financialInstitution?.trim() || null,
-    agency: payload.agency?.trim() || null,
-    accountNumber: payload.accountNumber?.trim() || null,
     initialBalance,
     currentBalance: initialBalance,
     context: payload.context,
-    companyId: payload.context === 'COMPANY' ? payload.companyId ?? null : null,
     transactionsCount: 0,
     hasTransactions: false,
     initialBalanceUpdatedAt: now,
@@ -539,12 +492,9 @@ export async function updateAccount(
     ...existing,
     name: payload.name.trim(),
     financialInstitution: payload.financialInstitution?.trim() || null,
-    agency: payload.agency?.trim() || null,
-    accountNumber: payload.accountNumber?.trim() || null,
     initialBalance: nextInitialBalance,
     currentBalance: nextCurrentBalance,
     context: payload.context,
-    companyId: payload.context === 'COMPANY' ? payload.companyId ?? null : null,
     initialBalanceUpdatedAt: balanceChanged ? now : existing.initialBalanceUpdatedAt,
     updatedAt: now,
   };

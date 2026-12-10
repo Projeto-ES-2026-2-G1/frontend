@@ -1,6 +1,43 @@
-import type { Company, CompanyFormErrors, CompanyFormValues, CompanyPayload } from '../types';
+import {
+  COMPANY_BUSINESS_TYPE_OPTIONS,
+  type Company,
+  type CompanyBusinessType,
+  type CompanyFormErrors,
+  type CompanyFormValues,
+  type CompanyPayload,
+} from '../types';
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_COMPANY_NAME_LENGTH = 120;
+
+/**
+ * Converte entradas diversas (enum, rótulo PT-BR ou texto legado) para o enum `BusinessType` do back-end.
+ */
+export function normalizeCompanyBusinessType(value: unknown): CompanyBusinessType {
+  if (typeof value !== 'string') return 'OUTROS';
+  const normalized = value
+    .trim()
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (normalized === 'COMERCIO') return 'COMERCIO';
+  if (normalized === 'SERVICOS' || normalized === 'SERVICO') return 'SERVICOS';
+  if (normalized === 'INDUSTRIA') return 'INDUSTRIA';
+  return 'OUTROS';
+}
+
+/**
+ * Retorna o rótulo amigável em português para o enum `BusinessType` do back-end.
+ */
+export function getCompanyBusinessTypeLabel(
+  businessType: CompanyBusinessType | string | null | undefined
+): string {
+  const normalized = normalizeCompanyBusinessType(businessType);
+  return (
+    COMPANY_BUSINESS_TYPE_OPTIONS.find((option) => option.value === normalized)?.label ??
+    'Outros'
+  );
+}
 
 /**
  * Extrai apenas os dígitos numéricos de um CNPJ, limitando a 14 caracteres.
@@ -28,32 +65,29 @@ export function maskCnpjInput(value: string): string {
 }
 
 /**
- * Valida se o e-mail informado possui formato válido.
- */
-export function isValidCompanyEmail(value: string): boolean {
-  return EMAIL_PATTERN.test(value.trim());
-}
-
-/**
- * Valida o formulário de criação/edição de empresa conforme regras da F4.2:
- * - Nome da empresa: obrigatório
+ * Valida o formulário de criação/edição de empresa conforme contrato do back-end (`CompanyCreateRequest`):
+ * - Nome da empresa: obrigatório (até 120 caracteres)
+ * - Nome fantasia: opcional (até 120 caracteres)
+ * - Tipo de negócio: enum `COMERCIO | SERVICOS | INDUSTRIA | OUTROS`
  * - CNPJ: opcional; se preenchido, deve conter exatamente 14 dígitos
- * - E-mail da empresa: opcional; se preenchido, deve ter formato válido
  */
 export function validateCompanyForm(values: CompanyFormValues): CompanyFormErrors {
   const errors: CompanyFormErrors = {};
 
-  if (!values.name.trim()) {
+  const trimmedName = values.name.trim();
+  if (!trimmedName) {
     errors.name = 'Informe o nome da empresa.';
+  } else if (trimmedName.length > MAX_COMPANY_NAME_LENGTH) {
+    errors.name = `O nome da empresa deve ter no máximo ${MAX_COMPANY_NAME_LENGTH} caracteres.`;
+  }
+
+  if (values.tradeName.trim().length > MAX_COMPANY_NAME_LENGTH) {
+    errors.tradeName = `O nome fantasia deve ter no máximo ${MAX_COMPANY_NAME_LENGTH} caracteres.`;
   }
 
   const cnpjDigits = normalizeCnpjDigits(values.cnpj);
   if (values.cnpj.trim().length > 0 && cnpjDigits.length !== 14) {
     errors.cnpj = 'O CNPJ deve conter exatamente 14 dígitos.';
-  }
-
-  if (values.email.trim().length > 0 && !isValidCompanyEmail(values.email)) {
-    errors.email = 'Informe um e-mail válido.';
   }
 
   return errors;
@@ -68,16 +102,13 @@ export function hasCompanyFormErrors(errors: CompanyFormErrors): boolean {
  */
 export function toCompanyPayload(values: CompanyFormValues): CompanyPayload {
   const tradeName = values.tradeName.trim();
-  const businessType = values.businessType.trim();
   const cnpjDigits = normalizeCnpjDigits(values.cnpj);
-  const email = values.email.trim();
 
   return {
     name: values.name.trim(),
     tradeName: tradeName || null,
-    businessType: businessType || null,
+    businessType: normalizeCompanyBusinessType(values.businessType),
     cnpj: cnpjDigits || null,
-    email: email || null,
     isPrimary: values.isPrimary,
   };
 }
@@ -93,9 +124,8 @@ export function toCompanyFormValues(
     return {
       name: '',
       tradeName: '',
-      businessType: '',
+      businessType: 'OUTROS',
       cnpj: '',
-      email: '',
       isPrimary: defaultPrimary,
     };
   }
@@ -103,9 +133,8 @@ export function toCompanyFormValues(
   return {
     name: company.name,
     tradeName: company.tradeName ?? '',
-    businessType: company.businessType ?? '',
+    businessType: normalizeCompanyBusinessType(company.businessType),
     cnpj: company.cnpj ? maskCnpjInput(company.cnpj) : '',
-    email: company.email ?? '',
     isPrimary: company.isPrimary,
   };
 }

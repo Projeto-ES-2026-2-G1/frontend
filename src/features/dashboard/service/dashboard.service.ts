@@ -10,7 +10,6 @@ import type { BankAccount } from '@features/accounts/types';
 import { roundCurrency } from '@features/accounts/validation';
 import { getAuthToken, getAuthUserId } from '@features/auth/service/auth-session';
 import { readLocalTransactions } from '@features/transactions/service/transaction-storage';
-import { readLocalTransfers } from '@features/transactions/service/transfer-storage';
 import type { FinancialTransaction } from '@features/transactions/types';
 import {
   getCurrentMonthRange,
@@ -105,20 +104,6 @@ export function filterMobileDashboardData(
 
   const companyAccounts = accounts.filter((acc) => acc.context === 'COMPANY');
   const companyTransactions = transactions.filter((tx) => tx.context === 'COMPANY');
-
-  if (filter.scope === 'company' && filter.companyId) {
-    const matchingAccounts = companyAccounts.filter(
-      (acc) => acc.companyId === filter.companyId || acc.companyId === null
-    );
-    const allowedAccountIds = new Set(matchingAccounts.map((acc) => acc.id));
-    const matchingTransactions = companyTransactions.filter(
-      (tx) => !tx.bankAccountId || allowedAccountIds.has(tx.bankAccountId)
-    );
-    return {
-      scopedAccounts: matchingAccounts,
-      scopedTransactions: matchingTransactions,
-    };
-  }
 
   return {
     scopedAccounts: companyAccounts,
@@ -415,10 +400,9 @@ export async function fetchWebDashboardMetrics(
     endDate: params.endDate ?? defaultMonth.endDate,
   };
 
-  const [accounts, allTransactions, allTransfers] = await Promise.all([
+  const [accounts, allTransactions] = await Promise.all([
     listAccounts(explicitUserId),
     Promise.resolve(readLocalTransactions()),
-    Promise.resolve(readLocalTransfers()),
   ]);
 
   const accountContextMap = new Map(accounts.map((acc) => [acc.id, acc.context]));
@@ -510,22 +494,6 @@ export async function fetchWebDashboardMetrics(
       bucket.income = roundCurrency(bucket.income + tx.amount);
     } else {
       bucket.expense = roundCurrency(bucket.expense + tx.amount);
-    }
-  }
-
-  if (params.context !== 'PERSONAL' && (!params.type || params.type === 'EXPENSE')) {
-    for (const transfer of allTransfers) {
-      if (transfer.direction !== 'COMPANY_TO_PERSONAL') continue;
-      if (transfer.date < period.startDate || transfer.date > period.endDate) continue;
-      if (
-        params.bankAccountId &&
-        transfer.sourceAccountId !== params.bankAccountId &&
-        transfer.destinationAccountId !== params.bankAccountId
-      ) {
-        continue;
-      }
-      withdrawalsTotal += transfer.amount;
-      withdrawalsCount += 1;
     }
   }
 

@@ -23,7 +23,6 @@ import { CategoryFormModal } from '@features/categories/components/web/category-
 import { CategorySelector } from '@features/categories/components/web/category-selector';
 import { useCategories } from '@features/categories/context';
 import type { Category, CategoryPayload } from '@features/categories/types';
-import { useCompanies } from '@features/companies/context';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -88,8 +87,7 @@ interface TransactionFormContentProps {
 function resolveDefaultAccountIdForContext(
   accounts: BankAccount[],
   context: TransactionContext,
-  preferredId?: string | null,
-  activeCompanyId?: string | null
+  preferredId?: string | null
 ): string {
   const compatible = accounts.filter((account) => account.context === context);
   if (compatible.length === 0) {
@@ -100,15 +98,6 @@ function resolveDefaultAccountIdForContext(
     const preferred = compatible.find((account) => account.id === preferredId);
     if (preferred) {
       return preferred.id;
-    }
-  }
-
-  if (context === 'COMPANY' && activeCompanyId) {
-    const companySpecific = compatible.find(
-      (account) => account.companyId === activeCompanyId
-    );
-    if (companySpecific) {
-      return companySpecific.id;
     }
   }
 
@@ -127,7 +116,6 @@ function TransactionFormContent({
 }: TransactionFormContentProps) {
   const isEditing = transaction !== null;
   const { accounts: contextAccounts } = useAccounts();
-  const { activeCompany } = useCompanies();
   const {
     categories,
     createCategory,
@@ -144,8 +132,7 @@ function TransactionFormContent({
       resolveDefaultAccountIdForContext(
         effectiveAccounts,
         initialContext,
-        defaultBankAccountId,
-        activeCompany?.id ?? null
+        defaultBankAccountId
       );
 
     const base = toTransactionFormValues(transaction, {
@@ -192,11 +179,9 @@ function TransactionFormContent({
       resolveDefaultAccountIdForContext(
         effectiveAccounts,
         values.context,
-        defaultBankAccountId,
-        activeCompany?.id ?? null
+        defaultBankAccountId
       ),
     [
-      activeCompany?.id,
       defaultBankAccountId,
       effectiveAccounts,
       values.bankAccountId,
@@ -240,8 +225,7 @@ function TransactionFormContent({
     const nextBankAccountId = resolveDefaultAccountIdForContext(
       effectiveAccounts,
       nextContext,
-      null,
-      activeCompany?.id ?? null
+      null
     );
     const nextContextCategories = getSelectableCategories({
       context: nextContext,
@@ -300,8 +284,7 @@ function TransactionFormContent({
           ? resolveDefaultAccountIdForContext(
               effectiveAccounts,
               created.context,
-              null,
-              activeCompany?.id ?? null
+              null
             )
           : prev.bankAccountId,
       };
@@ -698,7 +681,6 @@ function TransactionFormContent({
             onChange={(accountId) => handleChange('bankAccountId', accountId)}
             accounts={effectiveAccounts}
             context={values.context}
-            companyId={values.context === 'COMPANY' ? activeCompany?.id ?? null : null}
             placeholder="Conta padrão do contexto (automática)"
             error={errors.bankAccountId}
             disabled={isSubmitting}

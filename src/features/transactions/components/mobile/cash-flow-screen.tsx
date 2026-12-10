@@ -28,7 +28,6 @@ import { useCategories } from '@features/categories/context';
 import { useCompanies } from '@features/companies/context';
 import { useTransactions } from '../../context';
 import type {
-  AccountTransfer,
   FinancialTransaction,
   TransactionContext,
   TransactionFilterType,
@@ -36,8 +35,6 @@ import type {
 } from '../../types';
 import {
   filterTransactions,
-  getTransferDirectionLabel,
-  getTransferKindLabel,
   summarizeTransactions,
   validateDateRange,
 } from '../../validation';
@@ -46,13 +43,8 @@ import {
   type CashFlowFiltersState,
 } from './cash-flow-filters-sheet';
 import { DeleteTransactionSheetMobile } from './delete-transaction-sheet';
-import { DeleteTransferSheetMobile } from './delete-transfer-sheet';
-import {
-  FeedItemCardMobile,
-  type CashFlowFeedEntry,
-} from './feed-item-card';
+import { FeedItemCardMobile } from './feed-item-card';
 import { TransactionFormSheetMobile } from './transaction-form-sheet';
-import { TransferFormSheetMobile } from './transfer-form-sheet';
 
 interface FeedbackMessage {
   variant: 'success' | 'error';
@@ -70,7 +62,6 @@ const TYPE_OPTIONS: readonly FilterChipOption<TransactionFilterType>[] = [
   { key: 'ALL', label: 'Todos' },
   { key: 'INCOME', label: 'Receitas' },
   { key: 'EXPENSE', label: 'Despesas' },
-  { key: 'TRANSFER', label: 'Transferências' },
 ] as const;
 
 const INITIAL_ADVANCED_FILTERS: CashFlowFiltersState = {
@@ -79,7 +70,6 @@ const INITIAL_ADVANCED_FILTERS: CashFlowFiltersState = {
   endDateInput: '',
   categoryId: 'ALL',
   bankAccountId: null,
-  companyId: null,
 };
 
 function readParam(value: string | string[] | undefined): string {
@@ -88,7 +78,7 @@ function readParam(value: string | string[] | undefined): string {
 
 function parseInitialTypeFilter(raw: string): TransactionFilterType {
   const upper = raw.toUpperCase();
-  if (upper === 'INCOME' || upper === 'EXPENSE' || upper === 'TRANSFER') {
+  if (upper === 'INCOME' || upper === 'EXPENSE') {
     return upper;
   }
   return 'ALL';
@@ -103,25 +93,20 @@ export function CashFlowScreenMobile() {
   const params = useLocalSearchParams<{
     type?: string;
     q?: string;
-    action?: string;
   }>();
 
-  const initialAction = readParam(params.action);
   const initialQueryParam = readParam(params.q);
   const initialTypeParam = readParam(params.type);
 
-  const { companies, activeCompany } = useCompanies();
+  const { activeCompany } = useCompanies();
   const { accounts } = useAccounts();
   const { categories } = useCategories();
   const {
     transactions,
-    transfers,
     isLoading,
-    isLoadingTransfers,
     error,
     reloadTransactions,
     deleteTransaction,
-    deleteTransfer,
   } = useTransactions();
 
   const [searchQuery, setSearchQuery] = useState(initialQueryParam);
@@ -140,23 +125,13 @@ export function CashFlowScreenMobile() {
   const [txFormVisible, setTxFormVisible] = useState(false);
   const [txDefaultType, setTxDefaultType] = useState<TransactionType>('EXPENSE');
   const [editingTx, setEditingTx] = useState<FinancialTransaction | null>(null);
-  const [transferSheetOpen, setTransferSheetOpen] = useState(
-    initialAction === 'new-transfer'
-  );
   const [deletingTx, setDeletingTx] = useState<FinancialTransaction | null>(
     null
   );
-  const [deletingTransfer, setDeletingTransfer] =
-    useState<AccountTransfer | null>(null);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
 
   const accountNameMap = useMemo(
     () => new Map(accounts.map((acc) => [acc.id, acc.name])),
-    [accounts]
-  );
-
-  const accountCompanyMap = useMemo(
-    () => new Map(accounts.map((acc) => [acc.id, acc.companyId])),
     [accounts]
   );
 
@@ -177,155 +152,38 @@ export function CashFlowScreenMobile() {
     [advancedFilters.endDateInput, advancedFilters.startDateInput]
   );
 
-  const effectiveCompanyId =
-    contextFilter === 'PERSONAL' ? null : advancedFilters.companyId;
-
-  const filteredTransactions = useMemo(() => {
-    if (typeFilter === 'TRANSFER') return [];
-
-    return filterTransactions(
+  const filteredTransactions = useMemo(
+    () =>
+      filterTransactions(
+        transactions,
+        {
+          searchQuery,
+          startDate: dateValidation.error ? null : dateValidation.startDate,
+          endDate: dateValidation.error ? null : dateValidation.endDate,
+          context: contextFilter,
+          type: typeFilter === 'ALL' ? 'ALL' : typeFilter,
+          category: advancedFilters.categoryId,
+          bankAccountId: advancedFilters.bankAccountId,
+        },
+        {
+          accountNameMap,
+          selectedCategoryName,
+        }
+      ),
+    [
+      accountNameMap,
+      advancedFilters.bankAccountId,
+      advancedFilters.categoryId,
+      contextFilter,
+      dateValidation.endDate,
+      dateValidation.error,
+      dateValidation.startDate,
+      searchQuery,
+      selectedCategoryName,
       transactions,
-      {
-        searchQuery,
-        startDate: dateValidation.error ? null : dateValidation.startDate,
-        endDate: dateValidation.error ? null : dateValidation.endDate,
-        context: contextFilter,
-        type: typeFilter === 'ALL' ? 'ALL' : typeFilter,
-        category: advancedFilters.categoryId,
-        bankAccountId: advancedFilters.bankAccountId,
-        companyId: effectiveCompanyId,
-      },
-      {
-        accountCompanyMap,
-        accountNameMap,
-        selectedCategoryName,
-      }
-    );
-  }, [
-    accountCompanyMap,
-    accountNameMap,
-    advancedFilters.bankAccountId,
-    advancedFilters.categoryId,
-    contextFilter,
-    dateValidation.endDate,
-    dateValidation.error,
-    dateValidation.startDate,
-    effectiveCompanyId,
-    searchQuery,
-    selectedCategoryName,
-    transactions,
-    typeFilter,
-  ]);
-
-  const filteredTransfers = useMemo(() => {
-    if (typeFilter === 'INCOME' || typeFilter === 'EXPENSE') return [];
-    if (advancedFilters.categoryId !== 'ALL') return [];
-
-    const normalizedQuery = searchQuery.trim().toLowerCase();
-
-    return transfers.filter((transfer) => {
-      if (
-        !dateValidation.error &&
-        dateValidation.startDate &&
-        transfer.date < dateValidation.startDate
-      ) {
-        return false;
-      }
-      if (
-        !dateValidation.error &&
-        dateValidation.endDate &&
-        transfer.date > dateValidation.endDate
-      ) {
-        return false;
-      }
-
-      if (
-        contextFilter !== 'ALL' &&
-        transfer.sourceContext !== contextFilter &&
-        transfer.destinationContext !== contextFilter
-      ) {
-        return false;
-      }
-
-      if (
-        advancedFilters.bankAccountId &&
-        transfer.sourceAccountId !== advancedFilters.bankAccountId &&
-        transfer.destinationAccountId !== advancedFilters.bankAccountId
-      ) {
-        return false;
-      }
-
-      if (effectiveCompanyId) {
-        const sourceCompany = accountCompanyMap.get(transfer.sourceAccountId);
-        const destCompany = accountCompanyMap.get(
-          transfer.destinationAccountId
-        );
-        const matchesSource =
-          sourceCompany === effectiveCompanyId || sourceCompany === null;
-        const matchesDest =
-          destCompany === effectiveCompanyId || destCompany === null;
-        if (!matchesSource && !matchesDest) {
-          return false;
-        }
-      }
-
-      if (normalizedQuery) {
-        const sourceName = accountNameMap.get(transfer.sourceAccountId) ?? '';
-        const destName =
-          accountNameMap.get(transfer.destinationAccountId) ?? '';
-        const searchable = [
-          transfer.description ?? '',
-          getTransferDirectionLabel(transfer.direction),
-          getTransferKindLabel(transfer.direction),
-          'transferência retirada aporte',
-          sourceName,
-          destName,
-        ]
-          .join(' ')
-          .toLowerCase();
-
-        if (!searchable.includes(normalizedQuery)) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [
-    accountCompanyMap,
-    accountNameMap,
-    advancedFilters.bankAccountId,
-    advancedFilters.categoryId,
-    contextFilter,
-    dateValidation.endDate,
-    dateValidation.error,
-    dateValidation.startDate,
-    effectiveCompanyId,
-    searchQuery,
-    transfers,
-    typeFilter,
-  ]);
-
-  const feedEntries = useMemo<CashFlowFeedEntry[]>(() => {
-    const merged: CashFlowFeedEntry[] = [
-      ...filteredTransactions.map((item) => ({
-        kind: 'TRANSACTION' as const,
-        item,
-        sortTimestamp: item.updatedAt ?? item.createdAt ?? '',
-      })),
-      ...filteredTransfers.map((item) => ({
-        kind: 'TRANSFER' as const,
-        item,
-        sortTimestamp: item.updatedAt ?? item.createdAt ?? '',
-      })),
-    ];
-
-    return merged.sort((a, b) => {
-      const dateCmp = b.item.date.localeCompare(a.item.date);
-      if (dateCmp !== 0) return dateCmp;
-      return b.sortTimestamp.localeCompare(a.sortTimestamp);
-    });
-  }, [filteredTransactions, filteredTransfers]);
+      typeFilter,
+    ]
+  );
 
   const summary = useMemo(
     () => summarizeTransactions(filteredTransactions),
@@ -339,8 +197,7 @@ export function CashFlowScreenMobile() {
   const advancedFilterCount =
     (advancedFilters.periodPreset !== 'ALL' ? 1 : 0) +
     (advancedFilters.categoryId !== 'ALL' ? 1 : 0) +
-    (advancedFilters.bankAccountId ? 1 : 0) +
-    (effectiveCompanyId ? 1 : 0);
+    (advancedFilters.bankAccountId ? 1 : 0);
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
@@ -348,24 +205,14 @@ export function CashFlowScreenMobile() {
     typeFilter !== 'ALL' ||
     advancedFilterCount > 0;
 
-  const hasAnyRecords = transactions.length > 0 || transfers.length > 0;
-  const isInitialLoading =
-    (isLoading || isLoadingTransfers) && !hasAnyRecords;
+  const hasAnyRecords = transactions.length > 0;
+  const isInitialLoading = isLoading && !hasAnyRecords;
 
   const defaultModalContext: TransactionContext =
     contextFilter === 'PERSONAL' ? 'PERSONAL' : 'COMPANY';
 
-  const defaultTransferDirection =
-    contextFilter === 'PERSONAL'
-      ? 'PERSONAL_TO_COMPANY'
-      : 'COMPANY_TO_PERSONAL';
-
   function handleQuickAction(action: QuickAction) {
     setQuickMenuOpen(false);
-    if (action === 'transferencia') {
-      setTransferSheetOpen(true);
-      return;
-    }
     setEditingTx(null);
     setTxDefaultType(action === 'receita' ? 'INCOME' : 'EXPENSE');
     setTxFormVisible(true);
@@ -377,19 +224,12 @@ export function CashFlowScreenMobile() {
     setTxFormVisible(true);
   }
 
-  function handleCloseTransferSheet() {
-    setTransferSheetOpen(false);
-    if (initialAction === 'new-transfer') {
-      router.replace('/fluxo-de-caixa');
-    }
-  }
-
   function handleResetAllFilters() {
     setSearchQuery('');
     setContextFilter('ALL');
     setTypeFilter('ALL');
     setAdvancedFilters(INITIAL_ADVANCED_FILTERS);
-    if (initialAction || initialQueryParam || initialTypeParam) {
+    if (initialQueryParam || initialTypeParam) {
       router.replace('/fluxo-de-caixa');
     }
   }
@@ -401,21 +241,6 @@ export function CashFlowScreenMobile() {
       text: `Lançamento "${tx.description}" excluído com sucesso.`,
     });
   }
-
-  async function handleConfirmDeleteTransfer(transfer: AccountTransfer) {
-    await deleteTransfer(transfer);
-    setFeedback({
-      variant: 'success',
-      text: 'Transferência excluída com sucesso.',
-    });
-  }
-
-  const countSuffix =
-    filteredTransfers.length > 0
-      ? ` · ${filteredTransfers.length} ${
-          filteredTransfers.length === 1 ? 'transferência' : 'transferências'
-        }`
-      : '';
 
   const listHeader = (
     <View style={styles.headerBlock}>
@@ -459,7 +284,6 @@ export function CashFlowScreenMobile() {
           <Text style={styles.summaryNoteLight}>
             {summary.count}{' '}
             {summary.count === 1 ? 'lançamento' : 'lançamentos'}
-            {countSuffix}
           </Text>
         </View>
 
@@ -513,8 +337,8 @@ export function CashFlowScreenMobile() {
 
         <View style={[styles.toolbarRow, styles.mx]}>
           <Text style={styles.counter}>
-            {feedEntries.length}{' '}
-            {feedEntries.length === 1 ? 'registro' : 'registros'}
+            {filteredTransactions.length}{' '}
+            {filteredTransactions.length === 1 ? 'registro' : 'registros'}
           </Text>
 
           <View style={styles.toolbarActions}>
@@ -572,8 +396,7 @@ export function CashFlowScreenMobile() {
       </View>
       <Text style={styles.stateTitle}>Nenhuma movimentação registrada ainda</Text>
       <Text style={styles.stateSubtitle}>
-        Registre uma receita, despesa ou transferência para acompanhar seu fluxo
-        de caixa.
+        Registre uma receita ou despesa para acompanhar seu fluxo de caixa.
       </Text>
       <PrimaryButton
         title="Novo lançamento"
@@ -605,7 +428,7 @@ export function CashFlowScreenMobile() {
       activeDrawerKey="fluxo-de-caixa"
       activeTab="mov"
       title="Fluxo de caixa"
-      subtitle="Receitas, despesas e transferências"
+      subtitle="Receitas e despesas"
       activeCompanyName={activeCompany?.name}
       headerRight={
         <TouchableOpacity
@@ -613,7 +436,7 @@ export function CashFlowScreenMobile() {
           onPress={() => setQuickMenuOpen(true)}
           activeOpacity={0.85}
           accessibilityRole="button"
-          accessibilityLabel="Novo lançamento ou transferência"
+          accessibilityLabel="Novo lançamento"
         >
           <Feather name="plus" size={20} color={colors.surface} />
         </TouchableOpacity>
@@ -624,8 +447,8 @@ export function CashFlowScreenMobile() {
       }}
     >
       <FlatList
-        data={feedEntries}
-        keyExtractor={(entry) => `${entry.kind}-${entry.item.id}`}
+        data={filteredTransactions}
+        keyExtractor={(item) => `${item.type}-${item.id}`}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={listEmpty}
         contentContainerStyle={styles.listContent}
@@ -635,11 +458,10 @@ export function CashFlowScreenMobile() {
         renderItem={({ item }) => (
           <View style={styles.mx}>
             <FeedItemCardMobile
-              entry={item}
+              transaction={item}
               accountNameMap={accountNameMap}
               onEditTransaction={handleOpenEditTx}
               onDeleteTransaction={setDeletingTx}
-              onDeleteTransfer={setDeletingTransfer}
             />
           </View>
         )}
@@ -671,18 +493,6 @@ export function CashFlowScreenMobile() {
         }
       />
 
-      <TransferFormSheetMobile
-        visible={transferSheetOpen}
-        defaultDirection={defaultTransferDirection}
-        onClose={handleCloseTransferSheet}
-        onSaved={() =>
-          setFeedback({
-            variant: 'success',
-            text: 'Transferência registrada com sucesso.',
-          })
-        }
-      />
-
       <DeleteTransactionSheetMobile
         visible={Boolean(deletingTx)}
         transaction={deletingTx}
@@ -693,30 +503,10 @@ export function CashFlowScreenMobile() {
         onConfirm={handleConfirmDeleteTx}
       />
 
-      <DeleteTransferSheetMobile
-        visible={Boolean(deletingTransfer)}
-        transfer={deletingTransfer}
-        sourceAccountName={
-          deletingTransfer
-            ? accountNameMap.get(deletingTransfer.sourceAccountId) ??
-              'Conta origem'
-            : ''
-        }
-        destinationAccountName={
-          deletingTransfer
-            ? accountNameMap.get(deletingTransfer.destinationAccountId) ??
-              'Conta destino'
-            : ''
-        }
-        onClose={() => setDeletingTransfer(null)}
-        onConfirm={handleConfirmDeleteTransfer}
-      />
-
       <CashFlowFiltersSheetMobile
         visible={filtersOpen}
         contextFilter={contextFilter}
         typeFilter={typeFilter}
-        companies={companies}
         filters={advancedFilters}
         onClose={() => setFiltersOpen(false)}
         onApply={setAdvancedFilters}

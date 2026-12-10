@@ -12,12 +12,13 @@ import { Redirect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandColors, FontFamily, formatCnpj } from '@shared';
 import { useResponsive } from '@shared/hooks';
-import { isLoggedIn } from '@features/auth';
+import { useIsLoggedIn } from '@features/auth';
 import { DashboardSidebar } from '@features/dashboard/components/web/dashboard-sidebar';
 import { PlusIcon } from '@features/dashboard/components/web/icons';
 import { useCompanies } from '../../context';
 import { getCompanyErrorMessage } from '../../service';
 import type { Company, CompanyPayload } from '../../types';
+import { getCompanyBusinessTypeLabel } from '../../validation';
 import { ActiveCompanySelector } from './active-company-selector';
 import { CompanyCard } from './company-card';
 import { CompanyFormModal } from './company-form-modal';
@@ -33,6 +34,7 @@ interface FeedbackMessage {
  * Rota protegida: sem sessão autenticada, redireciona para `/login`.
  */
 export function CompaniesScreen() {
+  const authenticated = useIsLoggedIn();
   const { isMenuInline } = useResponsive();
   const {
     companies,
@@ -64,8 +66,7 @@ export function CompaniesScreen() {
       const textFields = [
         company.name,
         company.tradeName,
-        company.businessType,
-        company.email,
+        getCompanyBusinessTypeLabel(company.businessType),
         company.cnpj ? formatCnpj(company.cnpj) : null,
       ]
         .filter(Boolean)
@@ -78,7 +79,7 @@ export function CompaniesScreen() {
     });
   }, [companies, searchQuery]);
 
-  if (!isLoggedIn()) {
+  if (!authenticated) {
     return <Redirect href="/login" />;
   }
 

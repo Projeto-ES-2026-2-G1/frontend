@@ -14,7 +14,6 @@ export interface TransactionsTableProps {
   selectedAccountId?: string | null;
   onChangeAccountId?: (accountId: string | null) => void;
   context?: FinancialContext;
-  companyId?: string | null;
   /** Últimos lançamentos exibidos na tabela. */
   transactions?: WebDashboardRecentItem[];
   /** Busca rápida aplicada pelo cabeçalho do Dashboard. */
@@ -31,7 +30,6 @@ export function TransactionsTable({
   selectedAccountId = null,
   onChangeAccountId,
   context = 'todos',
-  companyId = null,
   transactions = [],
   searchQuery = '',
   onPressViewAll,
@@ -61,7 +59,6 @@ export function TransactionsTable({
               value={selectedAccountId}
               onChange={onChangeAccountId}
               context={context}
-              companyId={companyId}
             />
           )}
 

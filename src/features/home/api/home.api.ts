@@ -1,18 +1,33 @@
+import { type } from 'arktype';
+import { apiClient, isMockApiMode, type ApiRequestConfig } from '@shared/api';
 import { HomeStatusSchema, type HomeStatus } from './home.schemas';
-// To make real validated HTTP requests with Axios:
-// import { getValidated } from '@shared/api';
+
+const ApiHealthSchema = type({
+  status: 'string',
+});
 
 /**
- * Fetch home status with ArkType response validation.
+ * Consulta o status da API em `GET /api/health` (ou retorna mock local quando configurado).
  */
 export async function getHomeStatus(): Promise<HomeStatus> {
-  // Real endpoint pattern:
-  // return getValidated('/api/status', HomeStatusSchema);
+  if (isMockApiMode()) {
+    return HomeStatusSchema({
+      appName: 'SimpliMEI',
+      version: '1.0.0',
+      status: 'healthy',
+    }) as HomeStatus;
+  }
 
-  // Minimal local data validated via ArkType to ensure offline compilation & demo
+  const config: ApiRequestConfig = { skipAuth: true };
+  const response = await apiClient.get('/api/health', config);
+  const parsed = ApiHealthSchema(response.data);
+  const isUp =
+    !(parsed instanceof type.errors) &&
+    parsed.status.trim().toUpperCase() === 'UP';
+
   return HomeStatusSchema({
     appName: 'SimpliMEI',
     version: '1.0.0',
-    status: 'healthy',
+    status: isUp ? 'healthy' : 'maintenance',
   }) as HomeStatus;
 }

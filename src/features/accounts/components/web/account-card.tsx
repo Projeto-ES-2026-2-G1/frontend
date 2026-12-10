@@ -38,12 +38,6 @@ export function AccountCard({ account, contextLabel, onEdit, onDelete }: Account
   if (account.financialInstitution) {
     bankDetails.push({ label: 'Instituição financeira', value: account.financialInstitution });
   }
-  if (account.agency) {
-    bankDetails.push({ label: 'Agência', value: account.agency });
-  }
-  if (account.accountNumber) {
-    bankDetails.push({ label: 'Número da conta', value: account.accountNumber });
-  }
 
   return (
     <View style={styles.card}>
@@ -127,8 +121,7 @@ export function AccountCard({ account, contextLabel, onEdit, onDelete }: Account
         </View>
       ) : (
         <Text style={styles.noDetailsText}>
-          Dados bancários opcionais não informados. Clique em editar para adicionar banco, agência
-          ou número da conta.
+          Instituição financeira não informada. Clique em editar para adicionar.
         </Text>
       )}
 

@@ -3,14 +3,10 @@ import { type } from 'arktype';
 export type ApiContext = 'PERSONAL' | 'COMPANY';
 export type ApiCategoryType = 'STANDARD' | 'CUSTOM';
 export type ApiTransactionType = 'INCOME' | 'EXPENSE';
-export type ApiTransferDirection = 'COMPANY_TO_PERSONAL' | 'PERSONAL_TO_COMPANY';
 
 export const apiContextSchema = type("'PERSONAL' | 'COMPANY'");
 export const apiCategoryTypeSchema = type("'STANDARD' | 'CUSTOM'");
 export const apiTransactionTypeSchema = type("'INCOME' | 'EXPENSE'");
-export const apiTransferDirectionSchema = type(
-  "'COMPANY_TO_PERSONAL' | 'PERSONAL_TO_COMPANY'"
-);
 export const apiNumericSchema = type('number | string');
 
 /**
@@ -71,7 +67,7 @@ export interface ApiCompanyDto {
   name: string;
   fantasyName?: string | null;
   businessType: string;
-  cnpj: string;
+  cnpj?: string | null;
   userId: string;
   primaryCompany: boolean;
 }
@@ -81,7 +77,7 @@ export const apiCompanyDtoSchema = type({
   name: 'string',
   'fantasyName?': 'string | null',
   businessType: 'string',
-  cnpj: 'string',
+  'cnpj?': 'string | null',
   userId: 'string',
   primaryCompany: 'boolean',
 });
@@ -297,28 +293,4 @@ export const apiDashboardDtoSchema = type({
   categories: apiDashboardCategoryTotalSchema.array(),
   cashFlow: apiDashboardMonthlyFlowSchema.array(),
   recentTransactions: apiDashboardRecentTransactionSchema.array(),
-});
-
-export interface ApiTransferDto {
-  id: string;
-  sourceAccountId: string;
-  destinationAccountId: string;
-  direction: ApiTransferDirection;
-  amount: number | string;
-  date: string;
-  description?: string | null;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-export const apiTransferDtoSchema = type({
-  id: 'string',
-  sourceAccountId: 'string',
-  destinationAccountId: 'string',
-  direction: apiTransferDirectionSchema,
-  amount: apiNumericSchema,
-  date: 'string',
-  'description?': 'string | null',
-  'createdAt?': 'string',
-  'updatedAt?': 'string',
 });

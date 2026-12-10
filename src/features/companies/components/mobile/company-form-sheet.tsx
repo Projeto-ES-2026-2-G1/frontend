@@ -15,11 +15,12 @@ import {
 } from '@shared/components';
 import { colors, FontFamily, radius } from '@shared/constants';
 import { getCompanyErrorMessage } from '../../service';
-import type {
-  Company,
-  CompanyFormErrors,
-  CompanyFormValues,
-  CompanyPayload,
+import {
+  COMPANY_BUSINESS_TYPE_OPTIONS,
+  type Company,
+  type CompanyFormErrors,
+  type CompanyFormValues,
+  type CompanyPayload,
 } from '../../types';
 import {
   hasCompanyFormErrors,
@@ -70,9 +71,7 @@ function CompanyFormSheetContent({
 
   const nameRef = useRef<TextInput>(null);
   const tradeNameRef = useRef<TextInput>(null);
-  const businessTypeRef = useRef<TextInput>(null);
   const cnpjRef = useRef<TextInput>(null);
-  const emailRef = useRef<TextInput>(null);
 
   const [values, setValues] = useState<CompanyFormValues>(() =>
     toCompanyFormValues(company, isFirstCompany)
@@ -110,10 +109,10 @@ function CompanyFormSheetContent({
     if (hasCompanyFormErrors(validationErrors)) {
       if (validationErrors.name) {
         nameRef.current?.focus();
+      } else if (validationErrors.tradeName) {
+        tradeNameRef.current?.focus();
       } else if (validationErrors.cnpj) {
         cnpjRef.current?.focus();
-      } else if (validationErrors.email) {
-        emailRef.current?.focus();
       }
       return;
     }
@@ -195,22 +194,44 @@ function CompanyFormSheetContent({
         value={values.tradeName}
         onChangeText={(text) => updateField('tradeName', text)}
         autoCapitalize="words"
+        maxLength={120}
         returnKeyType="next"
         editable={!isSubmitting}
-        onSubmitEditing={() => businessTypeRef.current?.focus()}
-      />
-
-      <TextField
-        ref={businessTypeRef}
-        label="Tipo de negócio (opcional)"
-        placeholder="Ex.: Serviços, Comércio"
-        value={values.businessType}
-        onChangeText={(text) => updateField('businessType', text)}
-        autoCapitalize="words"
-        returnKeyType="next"
-        editable={!isSubmitting}
+        error={errors.tradeName}
         onSubmitEditing={() => cnpjRef.current?.focus()}
       />
+
+      <View style={styles.businessTypeField}>
+        <Text style={styles.fieldLabel}>Tipo de negócio *</Text>
+        <View style={styles.businessTypeRow} accessibilityRole="radiogroup">
+          {COMPANY_BUSINESS_TYPE_OPTIONS.map((option) => {
+            const selected = values.businessType === option.value;
+            return (
+              <TouchableOpacity
+                key={option.value}
+                style={[
+                  styles.businessChip,
+                  selected && styles.businessChipSelected,
+                ]}
+                disabled={isSubmitting}
+                onPress={() => updateField('businessType', option.value)}
+                activeOpacity={0.8}
+                accessibilityRole="radio"
+                accessibilityState={{ selected, disabled: isSubmitting }}
+              >
+                <Text
+                  style={[
+                    styles.businessChipText,
+                    selected && styles.businessChipTextSelected,
+                  ]}
+                >
+                  {option.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
 
       <TextField
         ref={cnpjRef}
@@ -220,24 +241,9 @@ function CompanyFormSheetContent({
         onChangeText={(text) => updateField('cnpj', maskCnpjInput(text))}
         keyboardType="number-pad"
         maxLength={18}
-        returnKeyType="next"
-        editable={!isSubmitting}
-        error={errors.cnpj}
-        onSubmitEditing={() => emailRef.current?.focus()}
-      />
-
-      <TextField
-        ref={emailRef}
-        label="E-mail da empresa (opcional)"
-        placeholder="contato@empresa.com.br"
-        value={values.email}
-        onChangeText={(text) => updateField('email', text)}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoCorrect={false}
         returnKeyType="done"
         editable={!isSubmitting}
-        error={errors.email}
+        error={errors.cnpj}
         onSubmitEditing={() => {
           void handleSubmit();
         }}
@@ -283,6 +289,41 @@ function CompanyFormSheetContent({
 const styles = StyleSheet.create({
   banner: {
     marginBottom: 16,
+  },
+  businessTypeField: {
+    marginBottom: 18,
+  },
+  fieldLabel: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 12,
+    color: colors.primary,
+    marginBottom: 8,
+  },
+  businessTypeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  businessChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  businessChipSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  businessChipText: {
+    fontFamily: FontFamily.bodyMedium,
+    fontSize: 13,
+    color: colors.text,
+  },
+  businessChipTextSelected: {
+    fontFamily: FontFamily.bodyBold,
+    color: colors.surface,
   },
   primaryToggle: {
     flexDirection: 'row',

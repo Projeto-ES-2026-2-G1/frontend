@@ -1,5 +1,10 @@
 import { isAxiosError } from 'axios';
-import { apiClient } from '@shared/api';
+import {
+  apiClient,
+  buildApiUrl,
+  getApiBaseUrl,
+  type ApiRequestConfig,
+} from '@shared/api';
 import type {
   PasswordRecoveryAdapter,
   PasswordRecoveryRequest,
@@ -13,12 +18,6 @@ const SIMULATED_DELAY_MS = 450;
 
 let customAdapter: PasswordRecoveryAdapter | null = null;
 let lastLocalToken: string | null = null;
-
-function getApiBaseUrl(): string | null {
-  const raw = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (!raw) return null;
-  return raw.replace(/\/+$/, '');
-}
 
 function extractApiErrorMessage(error: unknown, fallback: string): string {
   if (isAxiosError(error)) {
@@ -60,9 +59,12 @@ function createHttpAdapter(baseUrl: string): PasswordRecoveryAdapter {
       data: PasswordRecoveryRequest
     ): Promise<PasswordRecoveryResult> {
       try {
+        const url = buildApiUrl(baseUrl, '/api/auth/forgot-password');
+        const config: ApiRequestConfig = { skipAuth: true };
         const response = await apiClient.post<{ message?: string }>(
-          `${baseUrl}/auth/forgot-password`,
-          { email: data.email }
+          url,
+          { email: data.email },
+          config
         );
         return {
           message:
@@ -83,12 +85,15 @@ function createHttpAdapter(baseUrl: string): PasswordRecoveryAdapter {
       data: PasswordResetRequest
     ): Promise<PasswordRecoveryResult> {
       try {
+        const url = buildApiUrl(baseUrl, '/api/auth/reset-password');
+        const config: ApiRequestConfig = { skipAuth: true };
         const response = await apiClient.post<{ message?: string }>(
-          `${baseUrl}/auth/reset-password`,
+          url,
           {
             token: data.token,
             newPassword: data.newPassword,
-          }
+          },
+          config
         );
         return {
           message:

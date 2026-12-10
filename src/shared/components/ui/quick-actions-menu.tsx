@@ -11,7 +11,7 @@ import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, FontFamily, radius } from '../../constants/theme';
 
-export type QuickAction = 'despesa' | 'receita' | 'transferencia';
+export type QuickAction = 'despesa' | 'receita';
 
 type Option = {
   key: QuickAction;
@@ -34,13 +34,6 @@ const OPTIONS: Option[] = [
     label: 'Registrar receita',
     icon: 'arrow-up-right',
     fg: colors.success,
-    bg: colors.primaryTint,
-  },
-  {
-    key: 'transferencia',
-    label: 'Transferir entre contas',
-    icon: 'repeat',
-    fg: colors.primary,
     bg: colors.primaryTint,
   },
 ];

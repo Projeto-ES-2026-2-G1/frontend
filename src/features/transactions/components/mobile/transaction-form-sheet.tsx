@@ -20,7 +20,6 @@ import { CategoryFormSheetMobile } from '@features/categories/components/mobile/
 import { CategoryPickerMobile } from '@features/categories/components/mobile/category-picker';
 import { useCategories } from '@features/categories/context';
 import type { Category, CategoryPayload } from '@features/categories/types';
-import { useCompanies } from '@features/companies/context';
 import { useTransactions } from '../../context';
 import { getTransactionErrorMessage } from '../../service';
 import type {
@@ -95,7 +94,6 @@ function TransactionFormSheetContent({
   const { createTransaction, updateTransaction } = useTransactions();
   const { getAccountsByContext } = useAccounts();
   const { categories, getSelectableCategories, createCategory } = useCategories();
-  const { activeCompanyId } = useCompanies();
 
   const amountRef = useRef<TextInput>(null);
   const dateRef = useRef<TextInput>(null);
@@ -104,10 +102,7 @@ function TransactionFormSheetContent({
   const [values, setValues] = useState<TransactionFormValues>(() => {
     const initialContext = transaction?.context ?? defaultContext;
     const initialType = transaction?.type ?? defaultType;
-    const contextAccounts = getAccountsByContext(
-      initialContext,
-      initialContext === 'COMPANY' ? activeCompanyId : null
-    );
+    const contextAccounts = getAccountsByContext(initialContext);
     const resolvedAccountId =
       transaction?.bankAccountId ??
       (defaultBankAccountId &&
@@ -213,10 +208,7 @@ function TransactionFormSheetContent({
   }
 
   function handleSelectContext(nextContext: TransactionContext) {
-    const nextAccounts = getAccountsByContext(
-      nextContext,
-      nextContext === 'COMPANY' ? activeCompanyId : null
-    );
+    const nextAccounts = getAccountsByContext(nextContext);
     const nextAccountId = nextAccounts[0]?.id ?? '';
 
     setValues((prev) => {
@@ -270,10 +262,7 @@ function TransactionFormSheetContent({
     const created = await createCategory(payload);
     const nextContextAccounts =
       created.context !== values.context
-        ? getAccountsByContext(
-            created.context,
-            created.context === 'COMPANY' ? activeCompanyId : null
-          )
+        ? getAccountsByContext(created.context)
         : null;
 
     setValues((prev) => ({
@@ -570,7 +559,6 @@ function TransactionFormSheetContent({
             updateField('bankAccountId', accountId ?? '')
           }
           context={values.context}
-          companyId={values.context === 'COMPANY' ? activeCompanyId : null}
           placeholder="Conta padrão do contexto"
           helperText="Opcional — se vazio, vincula à conta padrão do contexto."
           disabled={isSubmitting}

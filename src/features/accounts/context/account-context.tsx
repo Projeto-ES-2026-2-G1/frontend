@@ -32,8 +32,7 @@ export interface AccountContextValue {
   personalBalance: number;
   companyBalance: number;
   getAccountsByContext: (
-    context: AccountContextFilter | AccountContext,
-    companyId?: string | null
+    context: AccountContextFilter | AccountContext
   ) => BankAccount[];
   getAccountById: (id: string | null | undefined) => BankAccount | null;
   isLoading: boolean;
@@ -101,19 +100,13 @@ export function AccountProvider({ children }: AccountProviderProps) {
   );
 
   const getAccountsByContext = useCallback(
-    (context: AccountContextFilter | AccountContext, companyId?: string | null): BankAccount[] => {
+    (context: AccountContextFilter | AccountContext): BankAccount[] => {
       if (context === 'todos') {
         return accounts;
       }
 
       if (context === 'pessoal' || context === 'PERSONAL') {
         return personalAccounts;
-      }
-
-      if (companyId) {
-        return companyAccounts.filter(
-          (account) => account.companyId === companyId || account.companyId === null
-        );
       }
 
       return companyAccounts;

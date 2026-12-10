@@ -9,8 +9,6 @@ import type {
 
 const MAX_NAME_LENGTH = 120;
 const MAX_INSTITUTION_LENGTH = 120;
-const MAX_AGENCY_LENGTH = 20;
-const MAX_ACCOUNT_NUMBER_LENGTH = 30;
 
 /**
  * Arredonda um número financeiro para 2 casas decimais evitando ruído de ponto flutuante.
@@ -39,7 +37,6 @@ export function parseCurrencyInput(rawValue: string): number | null {
     return null;
   }
 
-  // Permite apenas sinal opcional no início seguido por dígitos e separadores.
   if (!/^-?[\d.,]+$/.test(trimmed)) {
     return null;
   }
@@ -56,15 +53,12 @@ export function parseCurrencyInput(rawValue: string): number | null {
   let normalized = unsigned;
 
   if (hasComma && hasDot) {
-    // O último separador indica a parte decimal.
     const lastComma = unsigned.lastIndexOf(',');
     const lastDot = unsigned.lastIndexOf('.');
 
     if (lastComma > lastDot) {
-      // Formato pt-BR: 1.234,56
       normalized = unsigned.replace(/\./g, '').replace(',', '.');
     } else {
-      // Formato en-US: 1,234.56
       normalized = unsigned.replace(/,/g, '');
     }
   } else if (hasComma) {
@@ -74,7 +68,6 @@ export function parseCurrencyInput(rawValue: string): number | null {
   } else if (hasDot) {
     const parts = unsigned.split('.');
     if (parts.length > 2) {
-      // Múltiplos pontos são tratados como separador de milhar (ex.: 1.000.000).
       const validGrouping = parts.every((part, idx) =>
         idx === 0 ? part.length >= 1 && part.length <= 3 : part.length === 3
       );
@@ -86,7 +79,6 @@ export function parseCurrencyInput(rawValue: string): number | null {
       parts[0].length >= 1 &&
       !/^0+$/.test(parts[0])
     ) {
-      // Ex.: "1.500" no padrão brasileiro representa milhar; "0.500" e "1.50" representam decimal.
       normalized = `${parts[0]}${parts[1]}`;
     } else {
       normalized = unsigned;
@@ -116,16 +108,15 @@ export function formatBalanceForInput(value: number): string {
 }
 
 /**
- * Valida o formulário de criação/edição de conta financeira conforme regras da F4.4:
+ * Valida o formulário de criação/edição de conta financeira conforme contrato do back-end
+ * (`BankAccountCreateRequest`):
  * - Nome da conta: obrigatório (até 120 caracteres)
  * - Saldo inicial: obrigatório, numérico válido
  * - Contexto: obrigatório (Pessoal ou Empresa)
- * - Empresa vinculada: obrigatória quando contexto = COMPANY
- * - Instituição/banco, agência e número da conta: opcionais
+ * - Instituição financeira: opcional na UI (até 120 caracteres; padrão "Carteira padrão" na API)
  */
 export function validateAccountForm(
-  values: BankAccountFormValues,
-  availableCompanyIds?: string[]
+  values: BankAccountFormValues
 ): BankAccountFormErrors {
   const errors: BankAccountFormErrors = {};
   const trimmedName = values.name.trim();
@@ -147,29 +138,8 @@ export function validateAccountForm(
     errors.context = 'Selecione o contexto da conta (Pessoal ou Empresa).';
   }
 
-  if (values.context === 'COMPANY') {
-    const trimmedCompanyId = values.companyId.trim();
-    if (!trimmedCompanyId) {
-      errors.companyId = 'Selecione a empresa vinculada a esta conta.';
-    } else if (
-      availableCompanyIds &&
-      availableCompanyIds.length > 0 &&
-      !availableCompanyIds.includes(trimmedCompanyId)
-    ) {
-      errors.companyId = 'Selecione uma empresa válida.';
-    }
-  }
-
   if (values.financialInstitution.trim().length > MAX_INSTITUTION_LENGTH) {
     errors.financialInstitution = `A instituição deve ter no máximo ${MAX_INSTITUTION_LENGTH} caracteres.`;
-  }
-
-  if (values.agency.trim().length > MAX_AGENCY_LENGTH) {
-    errors.agency = `A agência deve ter no máximo ${MAX_AGENCY_LENGTH} caracteres.`;
-  }
-
-  if (values.accountNumber.trim().length > MAX_ACCOUNT_NUMBER_LENGTH) {
-    errors.accountNumber = `O número da conta deve ter no máximo ${MAX_ACCOUNT_NUMBER_LENGTH} caracteres.`;
   }
 
   return errors;
@@ -185,17 +155,12 @@ export function hasAccountFormErrors(errors: BankAccountFormErrors): boolean {
 export function toAccountPayload(values: BankAccountFormValues): BankAccountPayload {
   const parsedBalance = parseCurrencyInput(values.initialBalance) ?? 0;
   const institution = values.financialInstitution.trim();
-  const agency = values.agency.trim();
-  const accountNumber = values.accountNumber.trim();
 
   return {
     name: values.name.trim(),
     initialBalance: parsedBalance,
     context: values.context,
-    companyId: values.context === 'COMPANY' ? values.companyId.trim() || null : null,
     financialInstitution: institution || null,
-    agency: agency || null,
-    accountNumber: accountNumber || null,
   };
 }
 
@@ -204,21 +169,14 @@ export function toAccountPayload(values: BankAccountFormValues): BankAccountPayl
  */
 export function toAccountFormValues(
   account?: BankAccount | null,
-  defaultCompanyId?: string | null,
   defaultContext: AccountContext = 'COMPANY'
 ): BankAccountFormValues {
   if (!account) {
-    const resolvedContext: AccountContext =
-      defaultContext === 'COMPANY' && !defaultCompanyId ? 'PERSONAL' : defaultContext;
-
     return {
       name: '',
       initialBalance: '0,00',
-      context: resolvedContext,
-      companyId: defaultCompanyId ?? '',
+      context: defaultContext,
       financialInstitution: '',
-      agency: '',
-      accountNumber: '',
     };
   }
 
@@ -226,49 +184,23 @@ export function toAccountFormValues(
     name: account.name,
     initialBalance: formatBalanceForInput(account.initialBalance),
     context: account.context,
-    companyId:
-      account.context === 'COMPANY'
-        ? account.companyId ?? defaultCompanyId ?? ''
-        : defaultCompanyId ?? '',
     financialInstitution: account.financialInstitution ?? '',
-    agency: account.agency ?? '',
-    accountNumber: account.accountNumber ?? '',
   };
 }
 
 /**
- * Resolve o rótulo de contexto exibido na listagem ("Pessoal" ou o nome da empresa vinculada).
+ * Resolve o rótulo de contexto exibido na listagem ("Pessoal" ou "Empresa").
  */
-export function getAccountContextLabel(account: BankAccount, companies: Company[]): string {
+export function getAccountContextLabel(
+  account: Pick<BankAccount, 'context'>,
+  companies: Company[] = []
+): string {
   if (account.context === 'PERSONAL') {
     return 'Pessoal';
   }
 
-  if (account.companyId) {
-    const linkedCompany = companies.find((company) => company.id === account.companyId);
-    if (linkedCompany) {
-      return linkedCompany.name;
-    }
-  }
-
   const primaryCompany = companies.find((company) => company.isPrimary) ?? companies[0];
   return primaryCompany?.name ?? 'Empresa';
-}
-
-/**
- * Formata agência e número da conta para exibição resumida quando informados.
- */
-export function formatBankDetails(account: Pick<BankAccount, 'agency' | 'accountNumber'>): string | null {
-  const parts: string[] = [];
-
-  if (account.agency) {
-    parts.push(`Ag. ${account.agency}`);
-  }
-  if (account.accountNumber) {
-    parts.push(`Conta ${account.accountNumber}`);
-  }
-
-  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 /**

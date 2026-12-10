@@ -1,5 +1,6 @@
 import { isAxiosError } from 'axios';
 import { apiClient } from '@shared/api';
+import { getAppStorageItem, setAppStorageItem } from '@shared/storage';
 import {
   buildAuthApiUrl,
   buildAuthHeaders,
@@ -116,10 +117,6 @@ async function resolveAuthenticatedApiCall(
   return { url, headers };
 }
 
-function hasWebStorage(): boolean {
-  return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
-}
-
 function normalizeOptionalString(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
@@ -165,12 +162,8 @@ function normalizeTransactionType(value: unknown): CategoryTransactionType | nul
 }
 
 function readTransactionTypesMeta(): Record<string, CategoryTransactionType> {
-  if (!hasWebStorage()) {
-    return { ...memoryTransactionTypesMeta };
-  }
-
   try {
-    const raw = window.localStorage.getItem(CATEGORY_TYPES_META_STORAGE_KEY);
+    const raw = getAppStorageItem(CATEGORY_TYPES_META_STORAGE_KEY);
     if (!raw) return { ...memoryTransactionTypesMeta };
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return { ...memoryTransactionTypesMeta };
@@ -200,13 +193,7 @@ function writeTransactionTypeMeta(
     current[categoryId] = transactionType;
   }
   memoryTransactionTypesMeta = current;
-
-  if (!hasWebStorage()) return;
-  try {
-    window.localStorage.setItem(CATEGORY_TYPES_META_STORAGE_KEY, JSON.stringify(current));
-  } catch {
-    // Ignora erro de storage mantendo metadado em memória.
-  }
+  setAppStorageItem(CATEGORY_TYPES_META_STORAGE_KEY, JSON.stringify(current));
 }
 
 /**
@@ -321,15 +308,11 @@ function ensureStandardCategoriesSeeded(categories: Category[]): Category[] {
 function readLocalCategories(): Category[] {
   const meta = readTransactionTypesMeta();
 
-  if (!hasWebStorage()) {
-    return ensureStandardCategoriesSeeded(memoryCategories.map((item) => ({ ...item })));
-  }
-
   try {
-    const stored = window.localStorage.getItem(CATEGORIES_STORAGE_KEY);
+    const stored = getAppStorageItem(CATEGORIES_STORAGE_KEY);
     if (!stored) {
       const defaults = buildDefaultStandardCategories();
-      window.localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(defaults));
+      setAppStorageItem(CATEGORIES_STORAGE_KEY, JSON.stringify(defaults));
       memoryCategories = defaults.map((item) => ({ ...item }));
       return defaults;
     }
@@ -354,15 +337,7 @@ function readLocalCategories(): Category[] {
 function writeLocalCategories(categories: Category[]): Category[] {
   const sorted = ensureStandardCategoriesSeeded(categories);
   memoryCategories = sorted.map((item) => ({ ...item }));
-
-  if (hasWebStorage()) {
-    try {
-      window.localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(sorted));
-    } catch {
-      // Ignora erro de quota mantendo em memória.
-    }
-  }
-
+  setAppStorageItem(CATEGORIES_STORAGE_KEY, JSON.stringify(sorted));
   return sorted;
 }
 
