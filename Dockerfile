@@ -6,7 +6,7 @@
 ARG NODE_VERSION=24-alpine
 ARG NGINX_VERSION=1.27-alpine-slim
 
-FROM node:${NODE_VERSION} AS base
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION} AS base
 
 ENV CI=1 \
     EXPO_NO_TELEMETRY=1 \
@@ -57,7 +57,7 @@ CMD ["npx", "expo", "start", "--web", "--port", "8081"]
 # ==============================================================================
 FROM deps AS builder
 
-ARG EXPO_PUBLIC_API_URL=""
+ARG EXPO_PUBLIC_API_URL="same-origin"
 ENV NODE_ENV=production \
     EXPO_PUBLIC_API_URL=${EXPO_PUBLIC_API_URL}
 
