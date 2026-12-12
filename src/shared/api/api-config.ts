@@ -44,6 +44,10 @@ export function getUnauthorizedHandler(): UnauthorizedHandler | null {
 
 /**
  * Retorna a URL base da API quando configurada e o modo `mock` não está ativo.
+ *
+ * Aceita o valor especial `same-origin` para resolver dinamicamente para
+ * `window.location.origin` na Web (ideal quando frontend e `/api` compartilham
+ * o mesmo domínio atrás de um Ingress/reverse proxy).
  */
 export function getApiBaseUrl(): string | null {
   const mode = process.env.EXPO_PUBLIC_API_MODE?.trim().toLowerCase();
@@ -51,6 +55,14 @@ export function getApiBaseUrl(): string | null {
 
   const raw = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (!raw) return null;
+
+  if (raw.toLowerCase() === 'same-origin') {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      return window.location.origin.replace(/\/+$/, '');
+    }
+    return null;
+  }
+
   return raw.replace(/\/+$/, '');
 }
 
