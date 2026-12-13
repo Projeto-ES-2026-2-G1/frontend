@@ -16,7 +16,7 @@ export interface AuthCardProps {
 }
 
 /**
- * Estrutura comum dos cards de acesso (Entrar, Criar conta, Recuperar e Redefinir senha).
+ * Estrutura comum dos cards de acesso (Entrar e Criar conta).
  */
 export function AuthCard({ title, subtitle, children }: AuthCardProps) {
   return (
@@ -25,46 +25,6 @@ export function AuthCard({ title, subtitle, children }: AuthCardProps) {
       <Text style={authCardStyles.subtitle}>{subtitle}</Text>
       <View style={authCardStyles.form}>{children}</View>
     </>
-  );
-}
-
-interface ActionLinkProps {
-  children: string;
-  center?: boolean;
-  disabled?: boolean;
-  onPress?: () => void;
-}
-
-/** `.link-acao`: links "Esqueci minha senha", "Criar conta", "Entrar" e retorno. */
-export function ActionLink({
-  children,
-  center,
-  disabled = false,
-  onPress,
-}: ActionLinkProps) {
-  return (
-    <Pressable
-      style={[
-        authCardStyles.actionLink,
-        center && authCardStyles.actionLinkCenter,
-        disabled && authCardStyles.actionLinkDisabled,
-      ]}
-      accessibilityRole="link"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-    >
-      {({ pressed }) => (
-        <Text
-          style={[
-            authCardStyles.actionLinkText,
-            pressed && !disabled && authCardStyles.actionLinkPressed,
-          ]}
-        >
-          {children}
-        </Text>
-      )}
-    </Pressable>
   );
 }
 
@@ -203,12 +163,6 @@ export const authCardStyles = StyleSheet.create({
     marginTop: 22,
     gap: 20,
   },
-  actionLink: {
-    alignSelf: 'flex-start',
-  },
-  actionLinkCenter: {
-    alignSelf: 'center',
-  },
   actionLinkDisabled: {
     opacity: 0.5,
   },
@@ -216,9 +170,6 @@ export const authCardStyles = StyleSheet.create({
     fontFamily: FontFamily.bodyBold,
     fontSize: 15,
     color: BrandColors.darkGreen,
-  },
-  actionLinkPressed: {
-    textDecorationLine: 'underline',
   },
   button: {
     height: 55,

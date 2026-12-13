@@ -5,11 +5,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
   type TextInput,
 } from 'react-native';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { queryClient } from '@shared/api';
@@ -37,7 +36,6 @@ import {
 
 export interface LoginScreenMobileProps {
   onLogin?: (login: string, password: string) => void;
-  onForgotPassword?: () => void;
   onSignUp?: () => void;
 }
 
@@ -46,7 +44,6 @@ export function LoginScreenMobile({
   onSignUp,
 }: LoginScreenMobileProps) {
   const authenticated = useIsLoggedIn();
-  const params = useLocalSearchParams<{ senhaRedefinida?: string }>();
   const identifierRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
 
@@ -54,16 +51,11 @@ export function LoginScreenMobile({
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<LoginFormErrors>({});
   const [apiError, setApiError] = useState<string | null>(null);
-  const [dismissedNotice, setDismissedNotice] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (authenticated && !onLogin) {
     return <Redirect href={getPostAuthRoute()} />;
   }
-
-  const showResetSuccess =
-    !dismissedNotice &&
-    (params.senhaRedefinida === '1' || params.senhaRedefinida === 'true');
 
   function handleIdentifierChange(value: string) {
     setIdentifier(value);
@@ -71,7 +63,6 @@ export function LoginScreenMobile({
       setErrors((prev) => ({ ...prev, identifier: undefined }));
     }
     if (apiError) setApiError(null);
-    if (showResetSuccess) setDismissedNotice(true);
   }
 
   function handlePasswordChange(value: string) {
@@ -80,7 +71,6 @@ export function LoginScreenMobile({
       setErrors((prev) => ({ ...prev, password: undefined }));
     }
     if (apiError) setApiError(null);
-    if (showResetSuccess) setDismissedNotice(true);
   }
 
   async function handleLogin() {
@@ -143,15 +133,6 @@ export function LoginScreenMobile({
               Acesse sua conta com CPF, CNPJ ou e-mail.
             </Text>
 
-            {showResetSuccess ? (
-              <FeedbackBanner
-                variant="success"
-                message="Senha redefinida com sucesso! Entre com sua nova senha."
-                onDismiss={() => setDismissedNotice(true)}
-                style={styles.banner}
-              />
-            ) : null}
-
             {apiError ? (
               <FeedbackBanner
                 variant="error"
@@ -196,24 +177,15 @@ export function LoginScreenMobile({
               secureToggle
             />
 
-            <TouchableOpacity
-              style={[styles.forgot, styles.forgotDisabled]}
-              disabled
-              onPress={() => {}}
-              accessibilityRole="button"
-              accessibilityLabel="Esqueci minha senha"
-              accessibilityState={{ disabled: true }}
-            >
-              <Text style={styles.forgotText}>Esqueci minha senha</Text>
-            </TouchableOpacity>
-
-            <PrimaryButton
-              title={isSubmitting ? 'Entrando...' : 'Entrar'}
-              onPress={() => {
-                void handleLogin();
-              }}
-              loading={isSubmitting}
-            />
+            <View style={styles.submitAction}>
+              <PrimaryButton
+                title={isSubmitting ? 'Entrando...' : 'Entrar'}
+                onPress={() => {
+                  void handleLogin();
+                }}
+                loading={isSubmitting}
+              />
+            </View>
 
             <Text style={styles.signup}>
               Não tem uma conta?{' '}
@@ -286,18 +258,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   loginInput: { fontSize: 15 },
-  forgot: {
-    alignSelf: 'flex-end',
-    marginTop: -6,
-    marginBottom: 20,
-  },
-  forgotDisabled: {
-    opacity: 0.5,
-  },
-  forgotText: {
-    fontFamily: FontFamily.bodyBold,
-    fontSize: 12,
-    color: colors.primary,
+  submitAction: {
+    marginTop: 8,
   },
   signup: {
     fontFamily: FontFamily.body,
