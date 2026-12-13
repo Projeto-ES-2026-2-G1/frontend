@@ -246,7 +246,7 @@ export function CadastroScreenMobile({
 
             <TextField
               ref={documentRef}
-              label="CPF ou CNPJ *"
+              label="CPF ou CNPJ (opcional)"
               placeholder="000.000.000-00"
               value={values.document}
               onChangeText={(text) =>
