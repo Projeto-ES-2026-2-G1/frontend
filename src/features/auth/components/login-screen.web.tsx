@@ -1,5 +1,5 @@
 import React from 'react';
-import { useIsDevMobileWebPreview } from '@shared/hooks';
+import { useIsMobileWebViewport } from '@shared/hooks';
 import { LoginScreenMobile } from './mobile/login-screen';
 import {
   LoginScreen as LoginScreenWeb,
@@ -7,7 +7,7 @@ import {
 } from './web/login-screen';
 
 export function LoginScreen(props: LoginScreenProps) {
-  const useMobileUi = useIsDevMobileWebPreview();
+  const useMobileUi = useIsMobileWebViewport();
   return useMobileUi ? <LoginScreenMobile /> : <LoginScreenWeb {...props} />;
 }
 

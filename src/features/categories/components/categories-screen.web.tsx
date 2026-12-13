@@ -1,10 +1,10 @@
 import React from 'react';
-import { useIsDevMobileWebPreview } from '@shared/hooks';
+import { useIsMobileWebViewport } from '@shared/hooks';
 import { CategoriesScreenMobile } from './mobile/categories-screen';
 import { CategoriesScreen as CategoriesScreenWeb } from './web/categories-screen';
 
 export function CategoriesScreen() {
-  const useMobileUi = useIsDevMobileWebPreview();
+  const useMobileUi = useIsMobileWebViewport();
   return useMobileUi ? <CategoriesScreenMobile /> : <CategoriesScreenWeb />;
 }
 

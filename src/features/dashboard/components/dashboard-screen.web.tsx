@@ -1,10 +1,10 @@
 import React from 'react';
-import { useIsDevMobileWebPreview } from '@shared/hooks';
+import { useIsMobileWebViewport } from '@shared/hooks';
 import { DashboardScreenMobile } from './mobile/dashboard-screen';
 import { DashboardScreen as DashboardScreenWeb } from './web/dashboard-screen';
 
 export function DashboardScreen() {
-  const useMobileUi = useIsDevMobileWebPreview();
+  const useMobileUi = useIsMobileWebViewport();
   return useMobileUi ? <DashboardScreenMobile /> : <DashboardScreenWeb />;
 }
 
