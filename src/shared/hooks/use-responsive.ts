@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { Breakpoints } from '../constants/theme';
 
@@ -35,18 +36,32 @@ export function useResponsive(): ResponsiveLayout {
     width,
     height,
     columns,
-    isMobileViewport: width <= Breakpoints.mobileViewport,
+    isMobileViewport: width > 0 && width <= Breakpoints.mobileViewport,
     isCardsStacked: width <= Breakpoints.dashboardMedium,
     isMenuInline: width <= Breakpoints.dashboardCompact,
     isLoginStacked: width <= Breakpoints.loginStacked,
   };
 }
 
+const emptySubscribe = () => () => {};
+const getClientHydratedSnapshot = () => true;
+const getServerHydratedSnapshot = () => false;
+
+function useIsHydrated(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    getClientHydratedSnapshot,
+    getServerHydratedSnapshot
+  );
+}
+
 /**
- * Em desenvolvimento na Web, alterna para os componentes Mobile quando a janela
- * está em largura de celular (<= 600px) para facilitar testes sem emulador.
+ * Na Web, alterna para os componentes Mobile quando a janela está em largura
+ * de celular (<= 600px), aguardando a hidratação inicial para evitar
+ * divergência com o HTML estático pré-renderizado no servidor.
  */
-export function useIsDevMobileWebPreview(): boolean {
+export function useIsMobileWebViewport(): boolean {
+  const isHydrated = useIsHydrated();
   const { isMobileViewport } = useResponsive();
-  return __DEV__ && Platform.OS === 'web' && isMobileViewport;
+  return Platform.OS === 'web' && isHydrated && isMobileViewport;
 }
