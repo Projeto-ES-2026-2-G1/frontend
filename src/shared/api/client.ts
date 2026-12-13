@@ -95,9 +95,7 @@ function isPublicAuthPath(url: string | undefined): boolean {
     const pathname = isAbsoluteUrl(url) ? new URL(url).pathname : url.split('?')[0];
     return (
       pathname.endsWith('/api/auth/login') ||
-      pathname.endsWith('/api/auth/register') ||
-      pathname.endsWith('/api/auth/forgot-password') ||
-      pathname.endsWith('/api/auth/reset-password')
+      pathname.endsWith('/api/auth/register')
     );
   } catch {
     return false;

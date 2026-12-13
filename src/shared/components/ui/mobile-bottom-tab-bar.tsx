@@ -4,7 +4,7 @@ import { Feather } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, FontFamily } from '../../constants/theme';
 
-export type MobileTabKey = 'inicio' | 'mov' | 'perfil';
+export type MobileTabKey = 'inicio' | 'mov';
 
 const TABS: readonly {
   key: MobileTabKey;
@@ -13,7 +13,6 @@ const TABS: readonly {
 }[] = [
   { key: 'inicio', label: 'Início', icon: 'home' },
   { key: 'mov', label: 'Fluxo de caixa', icon: 'clock' },
-  { key: 'perfil', label: 'Perfil', icon: 'user' },
 ] as const;
 
 export type MobileBottomTabBarProps = {

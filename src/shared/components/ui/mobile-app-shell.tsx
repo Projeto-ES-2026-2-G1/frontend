@@ -1,4 +1,4 @@
-import React, { useEffect, useState, type ReactNode } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import {
   StatusBar,
   StyleSheet,
@@ -47,10 +47,6 @@ const DRAWER_ROUTES: Record<MobileDrawerKey, Href> = {
   categorias: '/categorias',
 };
 
-const SOON_TAB_LABELS: Partial<Record<MobileTabKey, string>> = {
-  perfil: 'Perfil estará disponível em breve.',
-};
-
 export type MobileAppShellProps = {
   activeDrawerKey: MobileDrawerKey;
   activeTab?: MobileTabKey;
@@ -86,7 +82,6 @@ export function MobileAppShell({
   children,
 }: MobileAppShellProps) {
   const [internalDrawerOpen, setInternalDrawerOpen] = useState(false);
-  const [comingSoonMessage, setComingSoonMessage] = useState<string | null>(null);
 
   const isDrawerControlled = controlledDrawerOpen !== undefined;
   const drawerVisible = isDrawerControlled
@@ -99,12 +94,6 @@ export function MobileAppShell({
     }
     onDrawerOpenChange?.(next);
   }
-
-  useEffect(() => {
-    if (!comingSoonMessage) return;
-    const timer = setTimeout(() => setComingSoonMessage(null), 2600);
-    return () => clearTimeout(timer);
-  }, [comingSoonMessage]);
 
   function handleSelectDrawer(rawKey: string) {
     const key = rawKey as MobileDrawerKey;
@@ -143,12 +132,6 @@ export function MobileAppShell({
       if (activeDrawerKey !== 'fluxo-de-caixa') {
         router.push('/fluxo-de-caixa');
       }
-      return;
-    }
-
-    const notice = SOON_TAB_LABELS[tab];
-    if (notice) {
-      setComingSoonMessage(notice);
     }
   }
 
@@ -191,20 +174,6 @@ export function MobileAppShell({
       ) : null}
 
       <View style={styles.body}>{children}</View>
-
-      {comingSoonMessage ? (
-        <View style={styles.toastWrap} pointerEvents="box-none">
-          <TouchableOpacity
-            style={styles.toast}
-            onPress={() => setComingSoonMessage(null)}
-            activeOpacity={0.9}
-            accessibilityRole="alert"
-          >
-            <Feather name="info" size={15} color={colors.surface} />
-            <Text style={styles.toastText}>{comingSoonMessage}</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
 
       {showBottomTabs ? (
         <MobileBottomTabBar active={activeTab} onChange={handleSelectTab} />
@@ -294,27 +263,6 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
-  },
-  toastWrap: {
-    position: 'absolute',
-    left: 20,
-    right: 20,
-    bottom: 84,
-    alignItems: 'center',
-  },
-  toast: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 999,
-  },
-  toastText: {
-    fontFamily: FontFamily.bodyMedium,
-    fontSize: 12,
-    color: colors.surface,
   },
   drawerHeader: {
     gap: 10,

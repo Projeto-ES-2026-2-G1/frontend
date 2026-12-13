@@ -11,7 +11,6 @@ import {
 import type { AuthCardHandle, LoginFormErrors } from '../../types';
 import { hasAuthValidationErrors, validateLoginForm } from '../../validation';
 import {
-  ActionLink,
   AuthCard,
   FeedbackBanner,
   PrimaryButton,
@@ -21,16 +20,10 @@ import { Field } from './field';
 
 export interface LoginCardProps {
   onSwitchToSignup: () => void;
-  onForgotPassword?: () => void;
-  successNotice?: string | null;
-  onDismissNotice?: () => void;
 }
 
 export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
-  function LoginCard(
-    { onSwitchToSignup, successNotice, onDismissNotice },
-    ref
-  ) {
+  function LoginCard({ onSwitchToSignup }, ref) {
     const identifierRef = useRef<TextInput>(null);
     const passwordRef = useRef<TextInput>(null);
     const [identifier, setIdentifier] = useState('');
@@ -55,9 +48,6 @@ export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
       if (apiError) {
         setApiError(null);
       }
-      if (successNotice) {
-        onDismissNotice?.();
-      }
     }
 
     function handlePasswordChange(value: string) {
@@ -67,9 +57,6 @@ export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
       }
       if (apiError) {
         setApiError(null);
-      }
-      if (successNotice) {
-        onDismissNotice?.();
       }
     }
 
@@ -111,10 +98,6 @@ export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
         title="Entrar"
         subtitle="Acesse sua conta com CPF, CNPJ ou e-mail."
       >
-        {successNotice ? (
-          <FeedbackBanner variant="success" message={successNotice} />
-        ) : null}
-
         {apiError ? (
           <FeedbackBanner variant="error" message={apiError} />
         ) : null}
@@ -150,13 +133,6 @@ export const LoginCard = forwardRef<AuthCardHandle, LoginCardProps>(
             void handleSubmit();
           }}
         />
-        <ActionLink
-          center
-          disabled
-          onPress={() => {}}
-        >
-          Esqueci minha senha
-        </ActionLink>
         <PrimaryButton
           onPress={() => {
             void handleSubmit();
